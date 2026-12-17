@@ -1197,64 +1197,142 @@ $('#again').addEventListener('click', () => {
 });
 $('#newSetup').addEventListener('click', () => { G = null; show('setup'); renderSetup(); if (NET.role === 'host') send({type:'toSetup'}); });
 
-/* ---------- online race: two browsers joined by a room code (PeerJS over WebRTC) ----------
+/* ---------- online race: two browsers joined by a room code ----------
+   Both browsers connect out to a free public MQTT message broker, so it works from any network.
+   Messages are encrypted with a key made from the room code, so the broker and anyone listening only see noise.
    The host's browser picks the songs and referees; each browser plays the clip itself and times its own answers. */
 const online = () => !!(NET.conn && NET.conn.open);
 const send = m => { if (online()) try { NET.conn.send(m); } catch {} };
-let peerLib = null;
-function loadPeer() {
-  return peerLib ||= new Promise((res, rej) => {
+let mqttLib = null;
+function loadMqtt() {
+  return mqttLib ||= new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-    s.onload = () => res(window.Peer); s.onerror = () => { peerLib = null; rej(new Error('Could not load the connection library. Check your internet.')); };
+    s.src = 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';
+    s.onload = () => res(window.mqtt); s.onerror = () => { mqttLib = null; rej(new Error('Could not load the connection library. Check your internet.')); };
     document.head.append(s);
   });
 }
-const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PFX = 'deepcuts-race-v1-';
+const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const brokerOf = code => CODE_CH.indexOf(code[0]) % BROKERS.length;   /* the code itself says which broker the room is on */
+const rid = () => Math.random().toString(36).slice(2, 10);
+const b64 = u => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+async function roomKeys(code) {
+  const enc = new TextEncoder(), h = async x => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(x)));
+  const t = await h('deepcuts-topic:' + code), k = await h('deepcuts-key:' + code);
+  return {topic:'deepcuts-race-v2/' + [...t.slice(0, 12)].map(x => x.toString(16).padStart(2, '0')).join(''),
+    key:await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt'])};
+}
+function mqttConnect(lib, url) {
+  return new Promise((res, rej) => {
+    const c = lib.connect(url, {connectTimeout:8000, reconnectPeriod:2000, clean:true, clientId:'dc_' + rid()});
+    const t = setTimeout(() => { c.end(true); rej(new Error('timeout')); }, 9000);
+    c.once('connect', () => { clearTimeout(t); res(c); });
+    c.once('error', e => { clearTimeout(t); c.end(true); rej(e); });
+  });
+}
+/* one side of a room on a broker: encrypts what it publishes, decrypts what it receives, in order */
+function roomSide(client, keys, me, mine, theirs, onMsg) {
+  let outQ = Promise.resolve(), inQ = Promise.resolve();
+  const raw = m => { outQ = outQ.then(async () => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, keys.key, new TextEncoder().encode(JSON.stringify({...m, _f:me}))));
+    const buf = new Uint8Array(12 + ct.length); buf.set(iv); buf.set(ct, 12);
+    client.publish(keys.topic + '/' + mine, b64(buf));
+  }).catch(() => {}); };
+  client.on('message', (topic, payload) => { inQ = inQ.then(async () => {
+    const u = Uint8Array.from(atob(payload.toString()), c => c.charCodeAt(0));
+    const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:u.slice(0, 12)}, keys.key, u.slice(12));
+    onMsg(JSON.parse(new TextDecoder().decode(pt)));
+  }).catch(() => {}); });
+  client.subscribe(keys.topic + '/' + theirs);
+  return raw;
+}
+/* looks like a connection to the rest of the game: open, send, close, and on('open'|'data'|'close') */
+function makeLink(raw, peerId) {
+  const L = {open:false, closed:false, peerId, hs:{}, raw,
+    on(e, f) { (L.hs[e] ||= []).push(f); }, emit(e, x) { (L.hs[e] || []).forEach(f => f(x)); },
+    send(m) { if (L.open) raw(m); },
+    close() { if (L.closed) return; L.closed = true; if (L.open) raw({type:'bye', to:L.peerId}); L.open = false; L.emit('close'); }};
+  return L;
+}
 function leaveRoom() {
   const {conn, peer} = NET;
-  NET.conn = NET.peer = NET.role = null; NET.status = '';
+  NET.conn = NET.peer = NET.role = NET.tok = null; NET.status = '';
   try { conn && conn.close(); } catch {}
-  try { peer && peer.destroy(); } catch {}
+  if (peer) setTimeout(() => { try { peer.end(true); } catch {} }, 400);
 }
 function netFail(e, role) {
   if (NET.role !== role) return;
   const t = e && e.type;
-  const msg = t === 'peer-unavailable' ? `No open room with code ${NET.code}. Check the code, or ask for a new invite link.`
-    : t === 'timeout' ? 'Could not reach that room. Check the code and try again.'
-    : t === 'browser-incompatible' ? 'This browser cannot do online play. Try Chrome, Edge, Firefox or Safari.'
-    : ['network', 'server-error', 'socket-error', 'socket-closed'].includes(t) ? 'Could not reach the connection server. Check your internet and try again.'
-    : 'The connection failed' + (t ? ` (${t})` : '') + '. Try again.';
+  const msg = t === 'no-room' ? `No open room with code ${NET.code}. Check the code, or ask for a new invite link.`
+    : t === 'full' ? 'That room already has two players.'
+    : t === 'insecure' ? 'Online play needs the game opened from its web address (https), not from a file.'
+    : t === 'network' ? 'Could not reach the connection server. Check your internet and try again.'
+    : 'The connection failed. Try again.';
   leaveRoom(); NET.status = 'err:' + msg; renderSetup();
+}
+async function openBroker(codeOrNull) {
+  if (!window.isSecureContext || !crypto.subtle) throw {type:'insecure'};
+  const lib = await loadMqtt().catch(() => { throw {type:'network'}; });
+  const order = codeOrNull ? [brokerOf(codeOrNull)] : BROKERS.map((_, i) => i);
+  for (const i of order) { const c = await mqttConnect(lib, BROKERS[i]).catch(() => null); if (c) return {client:c, k:i}; }
+  throw {type:'network'};
 }
 async function hostRoom() {
   leaveRoom(); NET.role = 'host'; NET.me = 0; NET.code = ''; NET.status = 'Opening a room…'; renderNet();
-  let Peer;
-  try { Peer = await loadPeer(); } catch (e) { leaveRoom(); NET.status = 'err:' + e.message; return renderNet(); }
-  const code = Array.from({length:5}, () => CODE_CH[Math.floor(Math.random() * CODE_CH.length)]).join('');
-  const peer = NET.peer = new Peer(PFX + code, {debug:0});
-  peer.on('open', () => { if (NET.peer !== peer) return; NET.code = code; NET.status = ''; renderNet(); });
-  peer.on('error', e => { if (NET.peer !== peer) return; if (e.type === 'unavailable-id') return hostRoom(); if (e.type !== 'peer-unavailable') netFail(e, 'host'); });
-  peer.on('disconnected', () => { if (NET.peer === peer && !online()) try { peer.reconnect(); } catch {} });
-  peer.on('connection', c => {
-    if (NET.peer !== peer) return;
-    if (online()) { c.on('open', () => { c.send({type:'full'}); setTimeout(() => c.close(), 800); }); return; }
-    wire(c);
+  const tok = NET.tok = {};
+  let client, k;
+  try { ({client, k} = await openBroker(null)); } catch (e) { return netFail(e, 'host'); }
+  if (NET.tok !== tok) return client.end(true);
+  let code;
+  do { code = Array.from({length:5}, () => CODE_CH[Math.floor(Math.random() * CODE_CH.length)]).join(''); } while (brokerOf(code) !== k);
+  const keys = await roomKeys(code), me = rid();
+  let link = null;
+  const raw = roomSide(client, keys, me, 'h', 'g', m => {
+    if (NET.peer !== client || (m.to && m.to !== me)) return;
+    if (m.type === 'join') {
+      if (link && link.peerId === m._f) { if (link.open) raw({type:'welcome', to:m._f}); return; }
+      const busy = link && link.open && $('#setup').classList.contains('hidden') && performance.now() - NET.seen < 6000;
+      if (busy) return raw({type:'full', to:m._f});
+      if (link) { link.closed = true; link.open = false; }
+      link = makeLink(raw, m._f);
+      raw({type:'welcome', to:m._f});
+      wire(link); link.open = true; link.emit('open');
+      return;
+    }
+    if (link && m._f === link.peerId) link.emit('data', m);
   });
+  NET.peer = client; NET.code = code; NET.status = ''; renderNet();
 }
 async function joinRoom(code) {
   code = code.trim().toUpperCase();
-  if (!/^[A-Z0-9]{5}$/.test(code)) { NET.status = 'err:Room codes are 5 letters or numbers.'; return renderNet(); }
+  if (!/^[A-Z0-9]{5}$/.test(code) || [...code].some(ch => !CODE_CH.includes(ch))) { NET.status = 'err:That is not a room code. Codes are 5 letters or numbers (no 0, O, 1, I or L).'; return renderNet(); }
   leaveRoom(); NET.role = 'guest'; NET.me = 1; NET.code = code; NET.status = 'Connecting…'; renderNet();
-  let Peer;
-  try { Peer = await loadPeer(); } catch (e) { leaveRoom(); NET.status = 'err:' + e.message; return renderNet(); }
-  const peer = NET.peer = new Peer({debug:0});
-  peer.on('open', () => {
-    if (NET.peer !== peer) return;
-    wire(peer.connect(PFX + code, {reliable:true, serialization:'json'}));
-    setTimeout(() => { if (NET.peer === peer && !online()) netFail({type:'timeout'}, 'guest'); }, 15000);
+  const tok = NET.tok = {};
+  let client;
+  try { ({client} = await openBroker(code)); } catch (e) { return netFail(e, 'guest'); }
+  if (NET.tok !== tok) return client.end(true);
+  const keys = await roomKeys(code), me = rid();
+  let link = null;
+  const raw = roomSide(client, keys, me, 'g', 'h', m => {
+    if (NET.peer !== client || (m.to && m.to !== me)) return;
+    if (m.type === 'full') return netFail({type:'full'}, 'guest');
+    if (m.type === 'welcome') {
+      if (link) return;
+      link = makeLink(raw, m._f);
+      wire(link); link.open = true; link.emit('open');
+      return;
+    }
+    if (link && m._f === link.peerId) link.emit('data', m);
   });
-  peer.on('error', e => { if (NET.peer === peer) netFail(e, 'guest'); });
+  NET.peer = client;
+  for (let n = 0; n < 5; n++) {
+    if (link || NET.peer !== client) return;
+    raw({type:'join'});
+    await sleep(2000);
+  }
+  if (!link && NET.peer === client) netFail({type:'no-room'}, 'guest');
 }
 function wire(c) {
   NET.conn = c;
@@ -1273,7 +1351,7 @@ function wire(c) {
   c.on('data', m => {
     if (NET.conn !== c || !m || !m.type) return;
     NET.seen = performance.now();
-    if (m.type === 'hb') return;
+    if (m.type === 'hb') { if (m.q) send({type:'hb'}); return; }
     if (m.type === 'bye') { NET.conn = null; try { c.close(); } catch {} return netLost(); }
     (NET.role === 'host' ? hostMsg : clientMsg)(m);
   });
@@ -1283,7 +1361,7 @@ function wire(c) {
 /* heartbeat: a closed tab or dropped connection is noticed within seconds */
 setInterval(() => {
   if (!online()) return;
-  send({type:'hb'});
+  send({type:'hb', q:1});
   if (performance.now() - NET.seen > 12000) { const c = NET.conn; NET.conn = null; try { c.close(); } catch {} netLost(); }
 }, 2000);
 addEventListener('pagehide', () => send({type:'bye'}));
