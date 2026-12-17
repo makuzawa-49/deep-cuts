@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deep Cuts</title>
+<meta name="claude:search" content="A two-player music guessing game. Each player enters artists, then takes turns naming songs from 30-second previews that get more obscure each round, with points that shrink the longer you take. A year mode spins to a random year and each player names a song from that year's Billboard Year-End Hot 100. Looks like a record player stage colored by whose turn it is. Similar to a song quiz or name-that-tune game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3f3f1,#121214);--card:light-dark(#fff,#1c1c20);--ink:light-dark(#121214,#f1f1ee);--mute:light-dark(#62626a,#a3a3ad);--line:light-dark(#dcdcd8,#2e2e35);
+  --p0:#ff5a36;--p1:#2f6bff;--gold:#ffd23f;--ok:#14b86a;--bad:#e5334b;--act:var(--p0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:Unbounded,Inter,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input[type=text]{width:100%;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
+input[type=text]:focus{border-color:var(--ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.hidden{display:none!important}
+header{display:flex;align-items:center;gap:16px;padding:14px 20px;max-width:1240px;margin:0 auto}
+header h1{font-size:22px}
+header .sub{color:var(--mute);font-size:14px}
+header .sp{flex:1}
+
+/* setup */
+#setup .hero{background:var(--ink);color:var(--bg);}
+#setup .hero .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center;padding-block:36px}
+#setup .hero h2{font-size:clamp(32px,5vw,52px)}
+#setup .hero p{max-width:52ch;opacity:.8}
+.players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:28px auto}
+.pcol{background:var(--card);border-radius:18px;padding:20px;border-top:8px solid var(--c)}
+.pcol .name{font-family:Unbounded,sans-serif;font-size:20px;font-weight:600;border:0;border-bottom:2px solid var(--line);border-radius:0;padding-inline:0;background:transparent;margin-bottom:12px}
+.arow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0}
+.arow .n{color:var(--mute);font-weight:700;text-align:right}
+.chip{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip img{width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none}
+.chip.ok{color:var(--ink)}.chip.no{color:var(--bad)}
+.settings{background:var(--card);border-radius:18px;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px 28px}
+.settings label,.lbl{font-size:14px;color:var(--mute);display:block;margin-bottom:6px}
+.step{display:flex;align-items:center;gap:10px}
+.step button{width:44px;padding:0;background:transparent;color:var(--ink)}
+.step output{font-family:Unbounded,sans-serif;font-size:22px;min-width:2ch;text-align:center}
+.seg{display:flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:transparent;color:var(--ink);font-weight:500;padding:0 10px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--ink);height:44px}
+.go{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:flex-end;margin:24px 0 48px}
+.go button.main{font-size:18px;min-height:56px;padding:0 34px;background:var(--p0);border-color:var(--p0);color:#fff}
+.note{font-size:14px;color:var(--mute)}
+.err{color:var(--bad);font-weight:500}
+
+/* vinyl */
+.vinyl{width:100%;max-width:360px;aspect-ratio:1;margin:auto;position:relative}
+.vinyl svg{width:100%;height:100%;display:block}
+.vinyl .disc{transform-origin:50% 50%}
+.spin .disc{animation:spin 1.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin .disc{animation:none}.shake{animation:none!important}}
+
+/* game */
+#score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;padding:12px 20px;max-width:1240px;margin:0 auto}
+.sc{display:flex;align-items:center;gap:12px;padding:10px 16px;border-radius:14px;background:var(--card);border:3px solid transparent}
+.sc.r{flex-direction:row-reverse;text-align:right}
+.sc.on{border-color:var(--c)}
+.sc .pts{font-family:Unbounded,sans-serif;font-size:28px;color:var(--c)}
+.sc .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mid{text-align:center;font-size:13px;color:var(--mute)}
+.mid b{display:block;font-size:15px;color:var(--ink)}
+#stage{background:var(--act);color:#fff;transition:background .4s}
+#stage .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center;padding-block:28px;min-height:440px}
+#stage h2{font-size:clamp(30px,4.6vw,48px)}
+.who{font-weight:700;opacity:.85;margin-bottom:6px}
+.tier{display:inline-block;background:rgba(0,0,0,.22);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:700;margin-top:12px}
+.timer{display:flex;align-items:center;gap:14px;margin:22px 0 14px}
+.bar{flex:1;height:12px;border-radius:999px;background:rgba(0,0,0,.22);overflow:hidden;position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:#fff;border-radius:999px}
+.bar s{position:absolute;inset:0 auto 0 0;background:rgba(255,255,255,.35)}
+.secs{font-family:Unbounded,sans-serif;font-size:26px;min-width:3.4ch;text-align:right;font-variant-numeric:tabular-nums}
+.avail{margin:-6px 0 14px;font-weight:500}
+.avail b{font-family:Unbounded,sans-serif;color:var(--gold);font-size:20px;text-shadow:0 1px 0 rgba(0,0,0,.3);font-variant-numeric:tabular-nums}
+.guess{display:flex;gap:10px}
+.guess input{border-color:transparent;font-size:18px;min-height:52px;color:#121214;background:#fff}
+.guess button,#stage .btns button{background:#121214;border-color:#121214;color:#fff}
+#stage button.ghost{background:transparent;border-color:#fff;color:#fff}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.choices button{background:#fff;color:#121214;border-color:#fff;border-radius:14px;min-height:60px;text-align:left;padding:8px 16px;font-weight:600}
+.choices button.right{background:var(--ok);border-color:var(--ok);color:#fff}
+.choices button.wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+.tries{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;min-height:28px}
+.tries span{background:rgba(0,0,0,.25);border-radius:999px;padding:2px 10px;font-size:14px;text-decoration:line-through}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.count{font-family:Unbounded,sans-serif;font-size:96px;line-height:1}
+.reveal{display:flex;gap:18px;align-items:center;margin:8px 0}
+.reveal img{width:110px;height:110px;border-radius:10px;object-fit:cover;box-shadow:0 6px 20px rgba(0,0,0,.3);flex:none}
+.reveal h3{font-size:clamp(22px,3vw,30px)}
+.verdict{font-family:Unbounded,sans-serif;font-size:22px;margin-bottom:10px}
+.guardtag{font-size:13px;opacity:.85;margin-top:8px}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+#log{margin:24px auto 48px}
+.grid{display:grid;gap:4px}
+.cell{height:30px;border-radius:6px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.cell.cur{outline:3px solid var(--ink)}
+.cell.zero{background:transparent;border:2px dashed var(--line);color:var(--mute)}
+.hdrs{display:grid;gap:4px;font-size:12px;color:var(--mute);margin-bottom:4px}
+.hdrs span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg{font-size:13px;color:var(--mute);margin:12px 0 0}
+
+/* loading / end */
+#loading .wrap{padding-block:60px;text-align:center}
+.prog{height:14px;border-radius:999px;background:var(--line);overflow:hidden;max-width:560px;margin:20px auto}
+.prog i{display:block;height:100%;width:0;background:var(--p0);transition:width .2s}
+#end .hero{color:#fff;background:var(--act)}
+#end .hero .wrap{padding-block:40px}
+#end h2{font-size:clamp(34px,5vw,52px)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:28px auto}
+.stat{background:var(--card);border-radius:18px;padding:20px;border-top:8px solid var(--c)}
+.stat .big{font-size:44px;color:var(--c)}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.kv b{display:block;font-size:22px}
+.kv span{font-size:13px;color:var(--mute)}
+.tl{margin-top:14px;font-size:14px}
+.tl div{display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.tl em{font-style:normal;color:var(--mute)}
+
+/* modes */
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:28px auto 0}
+.modes button{height:auto;min-height:84px;border-radius:18px;text-align:left;padding:14px 20px;background:var(--card);color:var(--ink);border:3px solid var(--line);font-weight:500;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.modes button b{font-family:Unbounded,sans-serif;font-size:19px;font-weight:600}
+.modes button span{font-size:14px;color:var(--mute)}
+.modes button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.modes button[aria-pressed=true] span{color:inherit;opacity:.75}
+body[data-gm=year] .am,body[data-gm=artist] .ym{display:none!important}
+.yr{position:relative;height:44px}
+.yr .track{position:absolute;left:11px;right:11px;top:50%;height:6px;margin-top:-3px;border-radius:3px;background:var(--line)}
+.yr .track i{position:absolute;top:0;bottom:0;background:var(--ink);border-radius:3px}
+.yr input{position:absolute;inset:0;margin:0;width:100%;height:44px;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+.yr input::-webkit-slider-runnable-track{background:none;height:44px}
+.yr input::-moz-range-track{background:none}
+.yr input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:22px;height:22px;margin-top:11px;border-radius:50%;background:var(--ink);border:3px solid var(--card);box-shadow:0 0 0 2px var(--ink);cursor:pointer}
+.yr input::-moz-range-thumb{pointer-events:auto;width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--card);box-shadow:0 0 0 2px var(--ink);cursor:pointer}
+.yr input:focus-visible{outline:none}
+.yr input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--ink),0 0 0 5px var(--gold)}
+.yr input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px var(--ink),0 0 0 5px var(--gold)}
+.reel{height:124px;overflow:hidden;margin:16px 0 8px;border-radius:18px;background:rgba(0,0,0,.22);-webkit-mask:linear-gradient(transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(transparent,#000 22%,#000 78%,transparent)}
+.reel span{display:block;height:124px;line-height:124px;text-align:center;font-family:Unbounded,sans-serif;font-weight:800;font-size:92px;font-variant-numeric:tabular-nums}
+.reel.landed span:last-child{color:var(--gold);text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.spin.fast .disc{animation-duration:.45s}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* online */
+.online{background:var(--card);border-radius:18px;padding:18px 20px;margin:20px auto 0;display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:14px 28px;align-items:center}
+.online .seg{max-width:300px}
+.olbox{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.olbox .code{font-family:Unbounded,sans-serif;font-size:28px;letter-spacing:.14em}
+.olbox input{width:130px;text-transform:uppercase;letter-spacing:.14em;font-weight:700}
+.netdot{width:12px;height:12px;border-radius:50%;background:var(--ok);flex:none}
+.locked{opacity:.55}
+body[data-net=online] .lo,body[data-net=local] .oo{display:none!important}
+.racelog{display:flex;flex-wrap:wrap;gap:6px}
+.racelog .cell{width:48px}
+.tries span.opp{text-decoration:none;background:rgba(255,255,255,.22)}
+@media (max-width:760px){.online{grid-template-columns:minmax(0,1fr)}}
+
+#ytwrap{position:fixed;left:0;bottom:0;width:240px;height:135px;opacity:0;pointer-events:none;z-index:-1;overflow:hidden}
+@media (max-width:760px){
+  #setup .hero .wrap,#stage .wrap,.players,.stats{grid-template-columns:minmax(0,1fr)}
+  .vinyl{max-width:220px}
+  #setup .hero .vinyl{display:none}
+  .choices{grid-template-columns:minmax(0,1fr)}
+  .count{font-size:72px}
+  .sc .pts{font-size:22px}
+  .modes{grid-template-columns:minmax(0,1fr)}
+  .reel,.reel span{height:96px;line-height:96px}
+  .reel span{font-size:64px}
+}
+</style>
+</head>
+<body>
+<header><h1>Deep Cuts</h1><span class="sub">1v1 song guessing</span><span class="sp"></span><button class="ghost hidden" id="quit" type="button">End game</button></header>
+
+<section id="setup">
+  <div class="hero"><div class="wrap">
+    <div>
+      <h2 id="heroH"></h2>
+      <p id="heroP"></p>
+    </div>
+    <div class="vinyl spin" id="heroVinyl"></div>
+  </div></div>
+  <div class="wrap">
+    <div class="modes" role="group" aria-label="Game mode">
+      <button type="button" data-gm="artist"><b>Artist mode</b><span>Each player picks artists, songs get more obscure each round</span></button>
+      <button type="button" data-gm="year"><b>Year mode</b><span>Spin a year, then each name a Billboard hit from it</span></button>
+    </div>
+    <div class="online" id="online">
+      <div><span class="lbl">Play</span><div class="seg" data-k="net"><button type="button" data-v="local">Same screen</button><button type="button" data-v="online">Online race</button></div></div>
+      <div><div class="olbox" id="olBox"></div><p class="note oo" style="margin:8px 0 0">Online race: you each play in your own browser and hear every clip at the same moment. The first right answer gets the points.</p></div>
+    </div>
+    <div class="players" id="players"></div>
+    <div class="settings" id="settings">
+      <div class="ym"><span class="lbl">Rounds</span><div class="step"><button type="button" class="ghost" data-k="rounds" data-d="-1" aria-label="Fewer rounds">−</button><output id="o-rounds"></output><button type="button" class="ghost" data-k="rounds" data-d="1" aria-label="More rounds">+</button></div><p class="note" style="margin:0">One year per round, one song each</p></div>
+      <div class="ym"><span class="lbl" id="yrLbl">Years: <b id="o-years"></b></span><div class="yr"><div class="track"><i id="yrFill"></i></div><input type="range" id="y0" aria-label="Earliest year"><input type="range" id="y1" aria-label="Latest year"></div><p class="note" id="yrNote" style="margin:0"></p></div>
+      <div class="am"><span class="lbl">Artists per player</span><div class="step"><button type="button" class="ghost" data-k="artists" data-d="-1" aria-label="Fewer artists">−</button><output id="o-artists"></output><button type="button" class="ghost" data-k="artists" data-d="1" aria-label="More artists">+</button></div></div>
+      <div class="am"><span class="lbl">Songs per artist</span><div class="step"><button type="button" class="ghost" data-k="songs" data-d="-1" aria-label="Fewer songs">−</button><output id="o-songs"></output><button type="button" class="ghost" data-k="songs" data-d="1" aria-label="More songs">+</button></div></div>
+      <div><label for="diff">Difficulty: <b id="o-diff"></b></label><input type="range" id="diff" min="1" max="5" step="1"><p class="note" id="diffNote" style="margin:0"></p></div>
+      <div><label for="clip">Clip length: <b id="o-clip"></b></label><input type="range" id="clip" min="2" max="20" step="1"></div>
+      <div><label for="time">Time to answer: <b id="o-time"></b></label><input type="range" id="time" min="5" max="40" step="1"></div>
+      <div><span class="lbl">Answer by</span><div class="seg" data-k="mode"><button type="button" data-v="type">Typing</button><button type="button" data-v="choice">4 choices</button></div></div>
+      <div class="am lo"><span class="lbl">You guess songs by</span><div class="seg" data-k="own"><button type="button" data-v="1">Your artists</button><button type="button" data-v="0">Their artists</button></div></div>
+      <div><span class="lbl">Deep-cut bonus</span><div class="seg" data-k="bonus"><button type="button" data-v="1">On</button><button type="button" data-v="0">Off</button></div></div>
+      <div><span class="lbl">Lyric guard</span><div class="seg" data-k="guard"><button type="button" data-v="1">On</button><button type="button" data-v="0">Off</button></div></div>
+      <div><span class="lbl">Audio</span><div class="seg" data-k="audio"><button type="button" data-v="full">Full track</button><button type="button" data-v="preview">Previews only</button></div><p class="note" id="audioNote" style="margin:6px 0 0"></p></div>
+    </div>
+    <div class="go">
+      <span class="err" id="setupErr"></span>
+      <button type="button" class="ghost am" id="sample">Fill sample artists</button>
+      <span class="note hidden" id="guestWait"></span>
+      <button type="button" class="main" id="start">Start game</button>
+    </div>
+  </div>
+</section>
+
+<section id="loading" class="hidden"><div class="wrap">
+  <h2 style="font-size:32px">Digging through the crates</h2>
+  <div class="prog"><i id="progBar"></i></div>
+  <p class="note" id="progTxt"></p>
+  <p class="err" id="loadErr"></p>
+  <button type="button" class="ghost hidden" id="backSetup">Back to setup</button>
+</div></section>
+
+<section id="game" class="hidden">
+  <div id="score"></div>
+  <div id="stage"><div class="wrap">
+    <div class="vinyl" id="vinyl"></div>
+    <div id="panel"></div>
+  </div></div>
+  <div class="wrap" id="log"></div>
+</section>
+<div id="ytwrap" aria-hidden="true" inert><div id="yt"></div></div>
+
+<section id="end" class="hidden">
+  <div class="hero"><div class="wrap"><p class="who" id="endSub"></p><h2 id="endTitle"></h2></div></div>
+  <div class="wrap">
+    <div class="stats" id="stats"></div>
+    <div class="go"><span class="note" id="endNote"></span><button type="button" class="ghost" id="newSetup">Change settings</button><button type="button" class="main" id="again">Rematch with new songs</button></div>
+  </div>
+</section>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const COLORS = ['var(--p0)', 'var(--p1)'];
+const TIERS = ['Hit', 'Popular', 'Fan favourite', 'Deep cut', 'Obscure'];
+/* difficulty = how deep into each artist's popularity-sorted top 100 the songs come from.
+   depth: share of the list used; skip: share of the biggest hits left out; curve: >1 keeps early rounds near the top */
+const DIFF = [
+  {name:'Very easy', depth:0.15, skip:0, curve:2.0, note:'Only the ~15 most popular songs per artist'},
+  {name:'Easy', depth:0.3, skip:0, curve:1.8, note:'The ~30 most popular songs per artist'},
+  {name:'Medium', depth:0.6, skip:0, curve:1.6, note:'The ~60 most popular songs per artist'},
+  {name:'Hard', depth:1, skip:0, curve:1.6, note:'Up to 100 songs per artist, ending on real deep cuts'},
+  {name:'Expert', depth:1, skip:0.08, curve:1.0, note:'Skips the biggest hits and leans on deep cuts'}];
+/* year mode: difficulty = which year-end chart positions songs come from */
+const YDIFF = [
+  {lo:1, hi:10, note:"Only each year's top 10", tag:'Year-end top 10'},
+  {lo:1, hi:25, note:"Each year's top 25", tag:'Year-end top 25'},
+  {lo:1, hi:50, note:"Each year's top 50", tag:'Year-end top 50'},
+  {lo:1, hi:100, note:'Anything on the year-end Hot 100', tag:'Year-end Hot 100'},
+  {lo:41, hi:100, note:'Only positions 41 to 100, the forgotten hits', tag:'Year-end #41–100'}];
+const NOW = new Date(), YMIN = 1959, YMAX = NOW.getMonth() >= 11 ? NOW.getFullYear() : NOW.getFullYear() - 1;
+const HERO = {artist:['Pick your artists. Prove you know the deep cuts.', "Each round digs deeper into every artist's catalogue, from the biggest hit to the most obscure track. The clip starts the moment your turn does and cuts out before anyone sings. Answer fast: points drain while it plays."],
+  year:['Spin a year. Name the hit.', "Each round spins to a random year, then you each get a different song from that year's Billboard Year-End Hot 100. The clip cuts out before anyone sings. Answer fast: points drain while it plays."]};
+const SAMPLE = [['Radiohead','Taylor Swift','Daft Punk','Kendrick Lamar','Fleetwood Mac','Arctic Monkeys','Beyoncé','The Beatles','Tame Impala','Frank Ocean'],
+                ['Coldplay','Drake','Queen','Billie Eilish','Red Hot Chili Peppers','Michael Jackson','Gorillaz','Adele','Nirvana','The Weeknd']];
+
+/* ---------- settings, remembered in this browser ---------- */
+const DEF = {net:'local', gm:'artist', rounds:5, y0:1970, y1:YMAX, artists:5, songs:5, diff:3, clip:6, time:15, mode:'type', own:'1', bonus:'0', guard:'1', audio:'full', names:['Player 1','Player 2'], lists:[[],[]]};
+const SERVED = location.protocol.startsWith('http');
+let S;
+try { S = {...DEF, ...JSON.parse(localStorage.getItem('deepcuts') || '{}')}; } catch { S = {...DEF}; }
+/* online state; a guest shows the host's settings and never overwrites their own saved ones */
+const NET = {role:null, peer:null, conn:null, code:'', me:0, off:0, rtt:1e9, status:''};
+const save = () => {
+  if (NET.role === 'guest') return sendMine();
+  try { localStorage.setItem('deepcuts', JSON.stringify(S)); } catch {}
+  sendLobby();
+};
+const LIM = {artists:[1,10], songs:[1,10], rounds:[1,20]};
+S.y0 = Math.min(YMAX, Math.max(YMIN, +S.y0 || DEF.y0)); S.y1 = Math.min(YMAX, Math.max(S.y0, +S.y1 || YMAX));
+
+/* ---------- vinyl picture ---------- */
+function vinyl(cover) {
+  const grooves = [44,40,36,32,28].map(r => `<circle cx="50" cy="50" r="${r}" fill="none" stroke="#2a2a2e" stroke-width=".6"/>`).join('');
+  const label = cover
+    ? `<clipPath id="lc"><circle cx="50" cy="50" r="17"/></clipPath><image href="${esc(cover)}" x="33" y="33" width="34" height="34" clip-path="url(#lc)" preserveAspectRatio="xMidYMid slice"/>`
+    : `<circle cx="50" cy="50" r="17" fill="#ffd23f"/><text x="50" y="56.5" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="800" font-size="17" fill="#121214">?</text>`;
+  return `<svg viewBox="0 0 100 100" role="img" aria-label="${cover ? 'Album cover on a record' : 'Spinning record with a hidden label'}">
+    <g class="disc"><circle cx="50" cy="50" r="48" fill="#121214"/>${grooves}
+    <path d="M50 4 A46 46 0 0 1 92 32" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/>
+    ${label}<circle cx="50" cy="50" r="1.6" fill="#121214"/></g></svg>`;
+}
+$('#heroVinyl').innerHTML = vinyl();
+
+/* ---------- music data: Deezer (popularity ranks) with iTunes as backup ---------- */
+let jn = 0;
+function jsonp(url, ms = 9000) {
+  return new Promise((res, rej) => {
+    const cb = '__dz' + (++jn), s = document.createElement('script');
+    const done = () => { delete window[cb]; s.remove(); clearTimeout(t); };
+    const t = setTimeout(() => { done(); rej(new Error('timeout')); }, ms);
+    window[cb] = d => { done(); res(d); };
+    s.onerror = () => { done(); rej(new Error('network')); };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb;
+    document.head.append(s);
+  });
+}
+async function dz(path) {
+  for (let i = 0; i < 4; i++) {
+    const d = await jsonp('https://api.deezer.com' + path);
+    if (d && d.error) { if (d.error.code === 4) { await sleep(1200); continue; } throw new Error(d.error.message); }
+    return d;
+  }
+  throw new Error('Deezer is rate limiting, try again');
+}
+async function itunes(q) {
+  const r = await fetch('https://itunes.apple.com/search?' + new URLSearchParams(q));
+  return (await r.json()).results || [];
+}
+async function findArtist(q) {
+  try {
+    const d = await dz('/search/artist?limit=1&q=' + encodeURIComponent(q));
+    const a = d.data && d.data[0];
+    if (a) return {src:'dz', id:a.id, name:a.name, pic:a.picture_medium};
+  } catch {}
+  const r = await itunes({term:q, entity:'musicArtist', limit:1});
+  if (r[0]) return {src:'it', id:r[0].artistId, name:r[0].artistName, pic:''};
+  return null;
+}
+const baseTitle = s => s.replace(/\s*[\(\[][^)\]]*(remaster|live|version|edit|mix|mono|stereo|demo|acoustic|feat|with |deluxe|bonus)[^)\]]*[\)\]]/gi, '').replace(/\s+-\s+.*(remaster|live|version|edit|mix|mono|demo).*$/i, '').trim();
+async function trackPool(a) {
+  let list = [];
+  if (a.src === 'dz') {
+    const d = await dz(`/artist/${a.id}/top?limit=100`);
+    const all = (d.data || []).filter(t => t.preview && t.readable !== false);
+    const own = all.filter(t => t.artist && t.artist.id === a.id);
+    list = (own.length >= 8 ? own : all).map(t => ({id:'dz' + t.id, title:baseTitle(t.title_short || t.title), album:t.album.title, cover:t.album.cover_medium, preview:t.preview, rank:t.rank, dur:t.duration}));
+    list.sort((x, y) => y.rank - x.rank);
+  }
+  if (list.length < 5) {
+    const r = await itunes({term:a.name, entity:'song', attribute:'artistTerm', limit:200});
+    const it = r.filter(t => t.previewUrl && t.artistName.toLowerCase() === a.name.toLowerCase())
+      .map((t, i) => ({id:'it' + t.trackId, title:baseTitle(t.trackName), album:t.collectionName, cover:(t.artworkUrl100 || '').replace('100x100', '300x300'), preview:t.previewUrl, rank:1e6 - i, dur:Math.round((t.trackTimeMillis || 0) / 1000)}));
+    if (it.length > list.length) list = it;
+  }
+  const seen = new Set();
+  return list.filter(t => { const k = norm(t.title); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+}
+/* ---------- year mode: Billboard Year-End Hot 100 charts, read from Wikipedia and kept in this browser ---------- */
+let charts = {};
+try { charts = JSON.parse(localStorage.getItem('deepcuts-charts') || '{}'); } catch {}
+async function chartFor(y) {
+  if (charts[y] && charts[y].length >= 90) return charts[y];
+  const url = 'https://en.wikipedia.org/w/api.php?' + new URLSearchParams({action:'parse', page:'Billboard Year-End Hot 100 singles of ' + y, prop:'text', format:'json', formatversion:'2', redirects:'1', origin:'*'});
+  let j = null;
+  for (let k = 0; k < 4 && !j; k++) {
+    const r = await fetchT(url, 12000).catch(() => null);
+    if (r && r.ok) j = await r.json().catch(() => null);
+    else await sleep(1500 * (k + 1));
+  }
+  if (!j || !j.parse) throw new Error('No chart for ' + y);
+  const doc = new DOMParser().parseFromString(j.parse.text, 'text/html');
+  doc.querySelectorAll('sup,style').forEach(x => x.remove());
+  const out = [];
+  let lastRank = 0, lastArtist = '';
+  for (const tr of doc.querySelectorAll('table.wikitable tr')) {
+    const c = [...tr.children].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+    const rank = /^\d+$/.test(c[0]) ? +c.shift() : lastRank;
+    if (!rank || !c[0]) continue;
+    const credit = c[1] || lastArtist;
+    lastRank = rank; lastArtist = credit;
+    const parts = c[0].split(/"\s*\/\s*"/).map(x => x.replace(/^["“]+|["”]+$/g, '').trim()).filter(Boolean);
+    const title = parts[0], alts = [...parts.slice(1), ...title.split('/').map(x => x.trim()).filter(x => x.length >= 4 && x !== title)];
+    out.push({id:'bb:' + norm(credit) + ':' + norm(title), rank, title, alts, credit, year:y});
+  }
+  if (out.length < 90) throw new Error('No chart for ' + y);
+  charts[y] = out;
+  try { localStorage.setItem('deepcuts-charts', JSON.stringify(charts)); } catch {}
+  return out;
+}
+const mainArtist = s => s.split(/\s+(?:featuring|feat\.?|ft\.?|with|x|vs\.?|duet with)\s+|\s*,\s*/i)[0].trim();
+const artistOk = (a, credit) => { const x = norm(a), y = norm(credit); return !!x && (y.includes(x) || x.includes(y) || x.split(' ')[0] === y.split(' ')[0]); };
+/* find a chart song on Deezer (iTunes as backup) for its preview, length and cover */
+const bbCache = new Map();
+function resolveBB(tr) {
+  if (tr.preview) return Promise.resolve(tr);
+  if (!bbCache.has(tr.id)) bbCache.set(tr.id, (async () => {
+    const A = mainArtist(tr.credit), first = A.split(/\s+(?:and|&)\s+/i)[0];
+    for (const q of [`artist:"${A}" track:"${tr.title}"`, `artist:"${first}" track:"${tr.title}"`, `${first} ${tr.title}`]) {
+      const d = await dz('/search?limit=15&q=' + encodeURIComponent(q)).catch(() => null);
+      const ok = ((d && d.data) || []).filter(t => t.preview && t.readable !== false && isMatch(baseTitle(t.title_short || t.title), tr.title) && artistOk(t.artist.name, tr.credit));
+      const hit = ok.find(t => !/re-?record|karaoke|tribute|cover|in the style/i.test(t.album.title + ' ' + t.title)) || ok[0];
+      if (hit) return {preview:hit.preview, dur:hit.duration, album:hit.album.title, cover:hit.album.cover_medium, artist:hit.artist.name};
+    }
+    const r = await itunes({term:first + ' ' + tr.title, entity:'song', limit:15}).catch(() => []);
+    const h = r.find(t => t.previewUrl && isMatch(baseTitle(t.trackName), tr.title) && artistOk(t.artistName, tr.credit));
+    return h ? {preview:h.previewUrl, dur:Math.round((h.trackTimeMillis || 0) / 1000), album:h.collectionName, cover:(h.artworkUrl100 || '').replace('100x100', '300x300'), artist:h.artistName} : null;
+  })().catch(() => null));
+  return bbCache.get(tr.id).then(x => x ? Object.assign(tr, x) : null);
+}
+/* one song for a player in a year round: in the difficulty's chart range, not used yet this game, fresh first */
+function pickYear(pool, d, used, akey) {
+  const D = YDIFF[d - 1];
+  let cand = pool.map((_, i) => i).filter(i => !used.has(i) && pool[i].rank >= D.lo && pool[i].rank <= D.hi);
+  if (!cand.length) cand = pool.map((_, i) => i).filter(i => !used.has(i));
+  if (!cand.length) return null;
+  const i = freshFirst(cand, pool, akey)[0];
+  used.add(i);
+  return i;
+}
+const titleOk = (guess, tr) => [tr.title, ...(tr.alts || [])].some(t => isMatch(guess, t));
+/* split a popularity-sorted list into n tiers: first tiers are narrow (the real hits), later ones wide */
+function tierRange(L, t, n, d) {
+  const D = DIFF[d - 1], lo = Math.floor(L * D.skip), hi = Math.max(Math.min(L, n * 2), Math.round(L * D.depth));
+  const span = Math.max(1, hi - lo), at = x => lo + Math.floor(span * x ** D.curve);
+  const a = Math.min(L - 1, at(t / n));
+  return [a, Math.min(L, Math.max(a + 1, at((t + 1) / n)))];
+}
+/* songs already heard in earlier games, per artist (oldest first), so new games pick fresh ones */
+let played = {};
+try { played = JSON.parse(localStorage.getItem('deepcuts-played') || '{}'); } catch {}
+function markPlayed(akey, id) {
+  const h = (played[akey] ||= []).filter(x => x !== id);
+  h.push(id); played[akey] = h.slice(-300);
+  try { localStorage.setItem('deepcuts-played', JSON.stringify(played)); } catch {}
+}
+/* order candidate indices: never-played first (shuffled), then the ones heard longest ago */
+function freshFirst(idx, pool, akey) {
+  const h = played[akey] || [], age = i => h.indexOf(pool[i].id);
+  const fresh = idx.filter(i => age(i) < 0).sort(() => Math.random() - 0.5);
+  const stale = idx.filter(i => age(i) >= 0).sort((x, y) => age(x) - age(y));
+  return [...fresh, ...stale];
+}
+/* one song per round; `used` is shared by everyone who picked this artist, so no song appears twice in a game */
+function pickTiers(list, n, d, used, akey) {
+  const L = list.length, out = [];
+  for (let t = 0; t < n; t++) {
+    const [a, b] = tierRange(L, t, n, d);
+    let cand = [];
+    for (let i = a; i < Math.min(b, L); i++) if (!used.has(i)) cand.push(i);
+    if (cand.length && freshFirst(cand, list, akey).every(i => (played[akey] || []).includes(list[i].id))) {
+      const wider = [];
+      for (let i = Math.max(0, a - (b - a)); i < Math.min(L, b + (b - a)); i++) if (!used.has(i)) wider.push(i);
+      if (wider.some(i => !(played[akey] || []).includes(list[i].id))) cand = wider;
+    }
+    if (!cand.length) for (let i = 0; i < L; i++) if (!used.has(i)) cand.push(i);
+    if (!cand.length) { out.push(null); continue; }
+    const i = freshFirst(cand, list, akey)[0];
+    used.add(i); out.push(i);
+  }
+  return out;
+}
+/* label a round by where its songs sit in a typical 100-song list */
+function tierName(t, n, d = G && G.cfg ? G.cfg.diff : +S.diff) {
+  const [a, b] = tierRange(100, t, n, d), mid = (a + b) / 2;
+  return TIERS[mid < 8 ? 0 : mid < 20 ? 1 : mid < 40 ? 2 : mid < 65 ? 3 : 4];
+}
+
+/* ---------- answer checking ---------- */
+function norm(s, keepParens) {
+  let x = String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!keepParens) x = x.replace(/\s*[\(\[][^)\]]*[\)\]]/g, ' ').replace(/\s-\s.*$/, '').replace(/\b(feat|ft)\b\.?.*$/, '');
+  return x.replace(/&/g, ' and ').replace(/[^a-z0-9 ]/g, '').replace(/^the /, '').replace(/\s+/g, ' ').trim();
+}
+function lev(a, b) {
+  const d = Array.from({length:b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let p = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; }
+  }
+  return d[b.length];
+}
+function isMatch(guess, title) {
+  const g = norm(guess, true), g2 = norm(guess);
+  if (!g) return false;
+  for (const c of new Set([norm(title), norm(title, true)])) {
+    if (!c) continue;
+    for (const x of [g, g2]) {
+      if (x === c) return true;
+      if (c.length >= 4 && lev(x, c) <= Math.max(1, Math.floor(c.length * 0.2))) return true;
+    }
+  }
+  return false;
+}
+
+/* ---------- lyric timing: LRCLIB synced lyrics give the second each sung line starts ---------- */
+function fetchT(url, ms = 8000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  return fetch(url, {signal:c.signal}).finally(() => clearTimeout(t));
+}
+const lrcCache = new Map();
+function lyricsFor(artist, title, dur) {
+  const k = artist + '|' + title + '|' + dur;
+  if (!lrcCache.has(k)) lrcCache.set(k, (async () => {
+    const r = await fetchT('https://lrclib.net/api/search?' + new URLSearchParams({artist_name:artist, track_name:title}));
+    const c = (await r.json()).filter(x => (x.syncedLyrics || x.instrumental) && isMatch(x.trackName, title));
+    if (dur) c.sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
+    const x = c[0];
+    if (!x || (dur && Math.abs(x.duration - dur) > 4)) return null;
+    if (x.instrumental) return {instrumental:true, lines:[], dur:x.duration};
+    const lines = x.syncedLyrics.split('\n').map(l => { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/); return m && /\p{L}/u.test(m[3]) ? +m[1] * 60 + +m[2] : null; })
+      .filter(t => t != null).sort((a, b) => a - b);
+    return lines.length ? {lines, dur:x.duration} : null;
+  })().catch(() => null));
+  return lrcCache.get(k);
+}
+/* the full-track plan: a lyric-free stretch at least `want` seconds long, from 0:00 or an instrumental break */
+const MARGIN = 0.7;
+function fullPlan(ly, want) {
+  if (ly.instrumental) return {start:0, guard:'instrumental'};
+  const L = ly.lines;
+  if (L[0] - MARGIN >= want) return {start:0, guard:'intro'};
+  for (let i = 0; i + 1 < L.length; i++) {
+    const g = L[i + 1] - L[i];
+    if (g < 12) continue;
+    const st = L[i] + Math.min(7, g / 2);
+    if (L[i + 1] - MARGIN - st >= want) return {start:st, guard:'break'};
+  }
+  return null;
+}
+
+/* ---------- full tracks: album audio found through public Piped (YouTube) mirrors, played in a hidden YouTube player ---------- */
+const PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://pipedapi.leptons.xyz', 'https://pipedapi.nosebs.ru', 'https://piped-api.lunar.icu'];
+let pipedAt = 0;
+async function ytFind(artist, title, dur) {
+  for (let n = 0; n < PIPED.length; n++) {
+    const h = PIPED[(pipedAt + n) % PIPED.length];
+    try {
+      const r = await fetchT(h + '/search?filter=music_songs&q=' + encodeURIComponent(artist + ' ' + title), 7000);
+      if (!r.ok) continue;
+      const j = await r.json();
+      pipedAt = (pipedAt + n) % PIPED.length;
+      const it = (j.items || []).find(x => x.url && isMatch(x.title, title) && (!dur || !x.duration || Math.abs(x.duration - dur) <= 4));
+      return it ? new URLSearchParams(it.url.split('?')[1]).get('v') : null;
+    } catch {}
+  }
+  return null;
+}
+let ytP = null, ytErr = null;
+function ytApi() {
+  return ytP ||= new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('YouTube player did not load')), 15000);
+    window.onYouTubeIframeAPIReady = () => {
+      const p = new YT.Player('yt', {width:240, height:135, playerVars:{controls:0, disablekb:1, playsinline:1, rel:0, fs:0, iv_load_policy:3, autoplay:0},
+        events:{onReady:() => { clearTimeout(t); res(p); }, onError:e => { ytErr = e.data; }}});
+    };
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => rej(new Error('YouTube blocked'));
+    document.head.append(s);
+  }).catch(e => { ytP = null; throw e; });
+}
+async function waitFor(fn, ms) {
+  const t0 = performance.now();
+  while (performance.now() - t0 < ms) { if (fn()) return; await sleep(80); }
+  throw new Error('timeout');
+}
+/* load muted, let any pre-roll pass, then park the video at the clip start */
+async function cueYT(s) {
+  const p = await ytApi();
+  ytErr = null; p.mute(); p.loadVideoById({videoId:s.id, startSeconds:s.start});
+  await waitFor(() => { if (ytErr) throw new Error('yt ' + ytErr); const d = p.getVideoData && p.getVideoData();
+    return p.getPlayerState() === 1 && d && d.video_id === s.id && p.getCurrentTime() > s.start + 0.05; }, 20000);
+  p.pauseVideo(); p.seekTo(s.start, true);
+  await sleep(150);
+}
+
+/* ---------- previews: decode the 30 s clip and find stretches nobody sings over ---------- */
+let ac = null;
+const audioCtx = () => (ac ||= new (window.AudioContext || window.webkitAudioContext)());
+const FN = 2048, HOP = 1024;
+const TW = (() => { const c = new Float32Array(FN / 2), s = new Float32Array(FN / 2); for (let i = 0; i < FN / 2; i++) { c[i] = Math.cos(-2 * Math.PI * i / FN); s[i] = Math.sin(-2 * Math.PI * i / FN); } return {c, s}; })();
+const REV = (() => { const r = new Uint16Array(FN), bits = Math.log2(FN); for (let i = 0; i < FN; i++) { let x = i, y = 0; for (let b = 0; b < bits; b++) { y = (y << 1) | (x & 1); x >>= 1; } r[i] = y; } return r; })();
+const HANN = Float32Array.from({length:FN}, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FN - 1)));
+function fft(re, im) {
+  for (let i = 0; i < FN; i++) { const j = REV[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let size = 2; size <= FN; size <<= 1) {
+    const half = size >> 1, step = FN / size;
+    for (let i = 0; i < FN; i += size) for (let j = 0; j < half; j++) {
+      const k = j * step, wr = TW.c[k], wi = TW.s[k], a = i + j, b = a + half;
+      const xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
+      re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+    }
+  }
+}
+const smooth = (a, w = 12) => Float32Array.from(a, (_, f) => { let s = 0, c = 0; for (let j = Math.max(0, f - w); j <= Math.min(a.length - 1, f + w); j++) { s += a[j]; c++; } return s / c; });
+const pct = (a, p) => { const s = Array.from(a).sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))] ?? 0; };
+/* Lead vocals sit dead centre in a stereo mix. Three per-frame cues in the voice band (250 Hz to 4 kHz):
+   mid/side energy ratio, share of energy in centre-panned bins, and the same above 800 Hz. */
+function features(buf) {
+  const sr = buf.sampleRate, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+  const F = Math.floor((L.length - FN) / HOP), bin = f => Math.round(f * FN / sr), lo = bin(250), mid = bin(800), hi = bin(4000);
+  const re = new Float32Array(FN), im = new Float32Array(FN);
+  const ms = new Float32Array(F), c1 = new Float32Array(F), c2 = new Float32Array(F);
+  for (let f = 0; f < F; f++) {
+    const o = f * HOP;
+    for (let i = 0; i < FN; i++) { re[i] = L[o + i] * HANN[i]; im[i] = R[o + i] * HANN[i]; }
+    fft(re, im);
+    let em = 0, es = 0, ec = 0, et = 0, ec2 = 0, et2 = 0;
+    for (let k = lo; k < hi; k++) {
+      const n = FN - k, ar = re[k], ai = im[k], br = re[n], bi = im[n];
+      const lr = ar + br, li = ai - bi, rr = ai + bi, ri = br - ar;
+      const Lm = lr * lr + li * li, Rm = rr * rr + ri * ri, cr = lr * rr + li * ri, e = Lm + Rm;
+      em += e + 2 * cr; es += e - 2 * cr; et += e;
+      const centre = 2 * cr > 0.9 * e;
+      if (centre) ec += e;
+      if (k >= mid) { et2 += e; if (centre) ec2 += e; }
+    }
+    ms[f] = 10 * Math.log10((em + 1e-9) / (es + 1e-9)); c1[f] = ec / (et + 1e-12); c2[f] = ec2 / (et2 + 1e-12);
+  }
+  return {curves:[smooth(ms), smooth(c1), smooth(c2)], hop:HOP / sr, F, mono:pct(ms, 0.5) > 28};
+}
+function pearson(a, b) {
+  const n = a.length; let ma = 0, mb = 0;
+  for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+  ma /= n; mb /= n;
+  let s = 0, sa = 0, sb = 0;
+  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; s += x * y; sa += x * x; sb += y * y; }
+  return sa && sb ? s / Math.sqrt(sa * sb) : 0;
+}
+/* where in the full song does this 30 s preview sit? match each cue against when lines are being sung */
+function alignPreview(fx, lines, dur) {
+  const RES = 0.05, act = new Uint8Array(Math.ceil((dur + 40) / RES));
+  lines.forEach((t, i) => { const end = Math.min(t + 3.5, lines[i + 1] ?? 1e9); for (let x = Math.floor(t / RES); x < Math.min(act.length, end / RES); x++) act[x] = 1; });
+  const fits = fx.curves.map(c => {
+    const a = Array.from(c).filter((_, i) => i % 4 === 0), b = new Float32Array(a.length);
+    let best = [-1, 0];
+    for (let off = 0; off <= Math.max(0, dur - 30); off += 0.25) {
+      for (let i = 0; i < a.length; i++) b[i] = act[Math.floor((off + i * 4 * fx.hop) / RES)] || 0;
+      const p = pearson(a, b); if (p > best[0]) best = [p, off];
+    }
+    return best;
+  });
+  const offs = fits.map(f => f[1]);
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++)
+    if (Math.abs(offs[i] - offs[j]) <= 1 && Math.max(fits[i][0], fits[j][0]) >= 0.3) return (offs[i] + offs[j]) / 2;
+  return null;
+}
+function pickRun(runs, want) {
+  runs = runs.filter(r => r.len > 0);
+  if (!runs.length) return null;
+  const full = runs.find(r => r.len >= want);
+  if (full) return {start:full.start, len:want};
+  return runs.reduce((a, b) => b.len > a.len ? b : a);
+}
+function previewWindow(buf, want, ly) {
+  const fx = features(buf), D = buf.duration - 0.2;
+  if (ly && ly.instrumental) return {start:0, len:Math.min(want, D), guard:'instrumental'};
+  if (fx.mono) return {start:0, len:0, guard:'mono'};
+  if (ly) {
+    const off = alignPreview(fx, ly.lines, ly.dur);
+    if (off != null) {
+      const L = ly.lines.map(t => t - off), runs = [];
+      for (let i = -1; i < L.length; i++) {
+        const g = i < 0 ? Infinity : (L[i + 1] ?? Infinity) - L[i];
+        const a = Math.max(0, i < 0 ? 0 : L[i] + Math.min(5, Math.max(2.5, g * 0.6))), b = Math.min(D, i + 1 < L.length ? L[i + 1] - MARGIN : D);
+        if (b > 0 && a < D) runs.push({start:a, len:b - a});
+      }
+      const w = pickRun(runs, want);
+      if (w) return {...w, guard:'synced'};
+    }
+  }
+  const z = fx.curves.map(c => { const b = pct(c, 0.15), t = pct(c, 0.9); return Float32Array.from(c, x => (x - b) / Math.max(1e-6, t - b)); });
+  const pad = Math.ceil(1.2 / fx.hop), runs = [];
+  let s = -1;
+  for (let f = 0; f <= fx.F; f++) {
+    const v = f === fx.F || (z[0][f] + z[1][f] + z[2][f]) / 3 > 0.45;
+    if (!v && s < 0) s = f;
+    if (v && s >= 0) { const a = s === 0 ? 0 : s + pad, b = f === fx.F ? f : f - pad; runs.push({start:a * fx.hop, len:(b - a) * fx.hop}); s = -1; }
+  }
+  const w = pickRun(runs, want);
+  return w ? {...w, guard:'estimated'} : {start:0, len:0, guard:'estimated'};
+}
+
+/* ---------- one source per turn: every clip is exactly G.cfg.clip seconds of music with nobody singing ----------
+   If a song has no lyric-free stretch that long, swap it for another song from the same popularity tier. */
+const bufCache = new Map();
+function decode(url) {
+  if (!bufCache.has(url)) bufCache.set(url, fetchT(url, 15000).then(r => r.arrayBuffer()).then(b => audioCtx().decodeAudioData(b)));
+  bufCache.get(url).catch(() => bufCache.delete(url));
+  return bufCache.get(url);
+}
+async function trySong(artist, tr, clip, guard, full) {
+  const ly = guard ? await lyricsFor(artist, tr.title, tr.dur) : null;
+  if (full) {
+    const plan = guard ? (ly && fullPlan(ly, clip)) : {start:0, guard:'off'};
+    if (plan) { const id = await ytFind(artist, tr.title, tr.dur); if (id) return {kind:'yt', id, start:plan.start, len:clip, guard:plan.guard, ok:true}; }
+  }
+  if (guard && !ly) return null;
+  const buf = await decode(tr.preview);
+  if (!guard) return {kind:'pv', buf, start:0, len:Math.min(clip, buf.duration - 0.2), guard:'off', ok:true};
+  const w = previewWindow(buf, clip, ly);
+  return {kind:'pv', buf, start:w.start, len:Math.min(clip, w.len), guard:w.guard, ok:(w.guard === 'synced' || w.guard === 'instrumental') && w.len >= clip};
+}
+function candidates(T) {
+  const pool = G.pools[T.owner][T.a], used = G.used.get(T.akey);
+  const free = i => i !== T.pi && !used.has(i);
+  if (G.cfg.year) {
+    const D = YDIFF[G.cfg.diff - 1], same = pool.map((_, i) => i).filter(i => free(i) && pool[i].rank >= D.lo && pool[i].rank <= D.hi);
+    return [T.pi, ...freshFirst(same, pool, T.akey)].slice(0, 12);
+  }
+  const [a, b] = tierRange(pool.length, T.t, G.cfg.n, G.cfg.diff);
+  const same = [], near = [];
+  for (let i = a; i < b; i++) if (free(i)) same.push(i);
+  for (let i = 0; i < pool.length; i++) if ((i < a || i >= b) && free(i)) near.push(i);
+  near.sort((x, y) => Math.min(Math.abs(x - a), Math.abs(x - b)) - Math.min(Math.abs(y - a), Math.abs(y - b)));
+  return [T.pi, ...freshFirst(same, pool, T.akey), ...freshFirst(near.slice(0, 12), pool, T.akey)].slice(0, 10);
+}
+function claim(T, i) {
+  const used = G.used.get(T.akey);
+  used.delete(T.pi); used.add(i); T.pi = i; T.track = G.pools[T.owner][T.a][i];
+}
+const srcCache = new Map();
+function sourceFor(T, noFull) {
+  const key = T.key + (noFull ? ':pv' : '');
+  if (!srcCache.has(key)) srcCache.set(key, (async () => {
+    const clip = G.cfg.clip, guard = S.guard === '1', full = !noFull && G.cfg.full, pool = G.pools[T.owner][T.a];
+    let best = null;
+    const cands = candidates(T), playable = async i => !G.cfg.year || !!(await resolveBB(pool[i]));
+    for (const i of cands) {
+      if (G.used.get(T.akey).has(i) && i !== T.pi) continue;
+      if (!(await playable(i))) continue;
+      const s = await trySong(pool[i].artist || T.artist, pool[i], clip, guard, full).catch(() => null);
+      if (!s) continue;
+      if (s.ok) { claim(T, i); return s; }
+      if (!best || s.len > best.len) best = {...s, i};
+    }
+    for (const i of best ? [] : cands) {
+      if ((G.used.get(T.akey).has(i) && i !== T.pi) || !(await playable(i))) continue;
+      const buf = await decode(pool[i].preview).catch(() => null);
+      if (!buf) continue;
+      const w = guard ? previewWindow(buf, clip, null) : {start:0, len:clip, guard:'off'};
+      best = {kind:'pv', buf, start:w.start, len:Math.min(clip, w.len), guard:w.guard, i};
+      break;
+    }
+    if (!best) throw new Error('no playable song');
+    claim(T, best.i);
+    return {...best, len:Math.max(1.5, best.len), guard:best.len < clip ? 'short' : best.guard};
+  })());
+  srcCache.get(key).catch(() => srcCache.delete(key));
+  return srcCache.get(key);
+}
+const GUARD_TXT = {intro:'Full track from the top, cut before the first line', break:'Full track, from an instrumental break', instrumental:'Instrumental track',
+  synced:'Preview clip, cut between sung lines', estimated:'Preview clip, vocals estimated from the audio', short:'No clean stretch found, so a shorter clip',
+  mono:'Mono recording, short clip only', off:'Lyric guard is off'};
+
+/* ---------- playback for both kinds ---------- */
+let srcNode = null, gain = null, ytWatch = 0, playingUntil = 0;
+function stopAudio() {
+  cancelAnimationFrame(ytWatch); playingUntil = 0;
+  if (srcNode) { try { gain.gain.cancelScheduledValues(ac.currentTime); gain.gain.setTargetAtTime(0, ac.currentTime, 0.03); srcNode.stop(ac.currentTime + 0.15); } catch {} srcNode = null; }
+  if (ytP) ytP.then(p => { try { p.pauseVideo(); p.mute(); } catch {} }, () => {});
+}
+/* resolves once sound is actually coming out */
+async function playSrc(s, start = s.start, len = s.len) {
+  stopAudio();
+  if (s.kind === 'pv') {
+    const c = audioCtx(), now = c.currentTime + 0.03;
+    srcNode = c.createBufferSource(); srcNode.buffer = s.buf; gain = c.createGain();
+    srcNode.connect(gain).connect(c.destination);
+    const fade = Math.min(0.3, len / 4);
+    gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(1, now + 0.04);
+    gain.gain.setValueAtTime(1, now + len - fade); gain.gain.linearRampToValueAtTime(0, now + len);
+    srcNode.start(now, start, len + 0.05);
+    playingUntil = performance.now() + len * 1000;
+    return;
+  }
+  const p = await ytApi(), end = start + len;
+  p.seekTo(start, true); p.setVolume(0); p.unMute(); p.playVideo();
+  await waitFor(() => p.getPlayerState() === 1 && p.getCurrentTime() >= start - 0.3, 8000);
+  const t0 = performance.now(), c0 = p.getCurrentTime();
+  playingUntil = t0 + (end - c0) * 1000;
+  const watch = () => {
+    const ct = p.getCurrentTime(), left = Math.min(end - ct, (playingUntil - performance.now()) / 1000);
+    if (left <= 0.05) { p.pauseVideo(); p.mute(); playingUntil = 0; return; }
+    p.setVolume(Math.round(100 * Math.min(1, (ct - start) / 0.05 + 0.2, left / 0.3)));
+    ytWatch = requestAnimationFrame(watch);
+  };
+  watch();
+}
+
+/* ---------- setup screen ---------- */
+function renderSetup() {
+  document.body.dataset.gm = S.gm; document.body.dataset.net = S.net;
+  const guest = NET.role === 'guest' && online(), net = S.net === 'online';
+  for (const el of [$('#settings'), $('.modes')]) { el.classList.toggle('locked', guest); el.inert = guest; }
+  $('#start').classList.toggle('hidden', guest); $('#start').textContent = net ? 'Start online race' : 'Start game';
+  $('#guestWait').classList.toggle('hidden', !guest); $('#guestWait').textContent = guest ? `${S.names[0]} picks the settings and starts the game.` : '';
+  renderNet();
+  [$('#heroH').textContent, $('#heroP').textContent] = HERO[S.gm];
+  document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gm === S.gm)));
+  for (const k of ['artists', 'songs', 'rounds']) $('#o-' + k).textContent = S[k];
+  paintYears();
+  $('#time').value = S.time; $('#o-time').textContent = S.time + ' s';
+  $('#clip').value = S.clip; $('#o-clip').textContent = S.clip + ' s';
+  paintDiff();
+  $('#audioNote').textContent = !SERVED ? 'Full tracks need the page opened from a local server, so 30-second previews will be used.'
+    : S.audio === 'full' ? 'Album audio from the top of the song where lyric timing is known, otherwise a 30-second preview.' : 'Deezer 30-second previews only.';
+  document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(S[g.dataset.k]) === b.dataset.v)));
+  const ae = document.activeElement, keep = ae && $('#players').contains(ae) && ae.tagName === 'INPUT' ? {sel:ae.classList.contains('name') ? `.name[data-p="${ae.dataset.p}"]` : `input[data-p="${ae.dataset.p}"][data-i="${ae.dataset.i}"]`, v:ae.value, c:ae.selectionStart} : null;
+  const ro = p => online() && p !== NET.me ? 'disabled' : '';
+  $('#players').innerHTML = [0, 1].map(p => `<div class="pcol" style="--c:${COLORS[p]}">
+    <input type="text" class="name" data-p="${p}" value="${esc(S.names[p])}" aria-label="Player ${p + 1} name" maxlength="24" ${ro(p)}>
+    ${online() ? `<p class="note" style="margin:-6px 0 8px">${p === NET.me ? 'You' : 'Playing from their own browser'}</p>` : ''}
+    ${Array.from({length:S.artists}, (_, i) => { const a = S.lists[p][i] || {}; return `<div class="arow am"><span class="n">${i + 1}</span>
+      <input type="text" data-p="${p}" data-i="${i}" value="${esc(a.q || '')}" placeholder="Artist" aria-label="Player ${p + 1} artist ${i + 1}" autocomplete="off" ${ro(p)}>
+      <span class="chip ${a.id ? 'ok' : a.q ? 'no' : ''}" id="c${p}-${i}">${chip(a)}</span></div>`; }).join('')}
+    <p class="note ym" style="margin:0">${net ? 'Races to name every song.' : 'Gets a different song from every year that comes up.'}</p>
+  </div>`).join('');
+  const el = keep && $('#players ' + keep.sel);
+  if (el && !el.disabled) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.c, keep.c); } catch {} }
+}
+const chip = a => a.id ? `${a.pic ? `<img src="${esc(a.pic)}" alt="">` : ''}<span>${esc(a.name)}</span>` : a.q ? (a.busy ? 'Searching…' : 'Not found') : '';
+async function resolve(p, i, q) {
+  q = q.trim();
+  const slot = S.lists[p][i] = {q, busy:!!q};
+  const c = $(`#c${p}-${i}`);
+  const paint = () => { if (c) { c.className = 'chip ' + (slot.id ? 'ok' : slot.q && !slot.busy ? 'no' : ''); c.innerHTML = chip(slot); } };
+  paint();
+  if (!q) return save();
+  try { const a = await findArtist(q); if (S.lists[p][i] !== slot) return; Object.assign(slot, a || {}); } catch {}
+  slot.busy = false; paint(); save();
+}
+$('#players').addEventListener('change', e => {
+  const t = e.target, p = +t.dataset.p;
+  if (t.classList.contains('name')) { S.names[p] = t.value.trim() || `Player ${p + 1}`; return save(); }
+  if (t.dataset.i != null) resolve(p, +t.dataset.i, t.value);
+});
+$('#players').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+  const all = [...document.querySelectorAll('#players input')], i = all.indexOf(e.target);
+  if (all[i + 1]) all[i + 1].focus(); else e.target.blur();
+});
+$('#settings').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.d) { const k = b.dataset.k; S[k] = Math.min(LIM[k][1], Math.max(LIM[k][0], S[k] + +b.dataset.d)); }
+  else S[b.closest('.seg').dataset.k] = b.dataset.v;
+  save(); renderSetup();
+});
+/* the clip always fits inside the answer time */
+function paintDiff() {
+  if (S.gm === 'year') { $('#diff').value = S.diff; $('#o-diff').textContent = DIFF[S.diff - 1].name; $('#diffNote').textContent = YDIFF[S.diff - 1].note + '.'; return; }
+  const D = DIFF[S.diff - 1], names = [...new Set(Array.from({length:S.songs}, (_, t) => tierName(t, S.songs, +S.diff)))];
+  $('#diff').value = S.diff; $('#o-diff').textContent = D.name;
+  $('#diffNote').textContent = `${D.note}. Rounds: ${names.join(' → ')}.`;
+}
+/* year range: two thumbs on one track */
+function paintYears() {
+  for (const id of ['y0', 'y1']) { const el = $('#' + id); el.min = YMIN; el.max = YMAX; el.step = 1; el.value = S[id]; }
+  const f = y => (y - YMIN) / (YMAX - YMIN) * 100;
+  $('#yrFill').style.cssText = `left:${f(S.y0)}%;right:${100 - f(S.y1)}%`;
+  $('#y0').style.zIndex = S.y0 >= YMAX - 2 ? 3 : 1;
+  const span = S.y1 - S.y0 + 1;
+  $('#o-years').textContent = span === 1 ? S.y0 : `${S.y0} – ${S.y1}`;
+  $('#yrNote').textContent = `${span} year${span > 1 ? 's' : ''} to spin from` + (span < S.rounds ? ', so some years will come up more than once' : '') + '.';
+}
+$('#y0').addEventListener('input', e => { S.y0 = Math.min(+e.target.value, S.y1); paintYears(); save(); });
+$('#y1').addEventListener('input', e => { S.y1 = Math.max(+e.target.value, S.y0); paintYears(); save(); });
+document.querySelector('.modes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.gm = b.dataset.gm; $('#setupErr').textContent = ''; save(); renderSetup();
+});
+$('#diff').addEventListener('input', e => { S.diff = +e.target.value; paintDiff(); save(); });
+const syncTimes = () => { $('#time').value = S.time; $('#o-time').textContent = S.time + ' s'; $('#clip').value = S.clip; $('#o-clip').textContent = S.clip + ' s'; save(); };
+$('#time').addEventListener('input', e => { S.time = +e.target.value; if (S.clip > S.time) S.clip = S.time; syncTimes(); });
+$('#clip').addEventListener('input', e => { S.clip = +e.target.value; if (S.time < S.clip) S.time = S.clip; syncTimes(); });
+$('#sample').addEventListener('click', () => {
+  for (const p of online() ? [NET.me] : [0, 1]) for (let i = 0; i < S.artists; i++) {
+    const q = SAMPLE[p][i % SAMPLE[p].length];
+    if (!(S.lists[p][i] || {}).id) { S.lists[p][i] = {q}; }
+  }
+  renderSetup();
+  for (const p of online() ? [NET.me] : [0, 1]) for (let i = 0; i < S.artists; i++) if (!S.lists[p][i].id) resolve(p, i, S.lists[p][i].q);
+});
+
+/* ---------- game state ---------- */
+let G = null;
+function show(id) {
+  for (const s of ['setup', 'loading', 'game', 'end']) $('#' + s).classList.toggle('hidden', s !== id);
+  $('#quit').classList.toggle('hidden', id !== 'game' || NET.role === 'guest');
+  window.scrollTo(0, 0);
+}
+$('#start').addEventListener('click', async () => {
+  audioCtx().resume();
+  const race = S.net === 'online';
+  if (race && !(NET.role === 'host' && online())) { $('#setupErr').textContent = 'Create a room and wait for the other player to join, or switch to Same screen.'; return; }
+  if (S.gm === 'year') { $('#setupErr').textContent = ''; G = {year:true, race}; return buildGame(); }
+  const lists = [0, 1].map(p => Array.from({length:S.artists}, (_, i) => S.lists[p][i] || {}));
+  if (lists.some(l => l.some(a => a.busy))) { $('#setupErr').textContent = 'Still looking up artists, one moment.'; return; }
+  const miss = lists.flatMap((l, p) => l.map((a, i) => a.id ? null : `${S.names[p]} #${i + 1}`)).filter(Boolean);
+  if (miss.length) { $('#setupErr').textContent = 'Fill in or fix: ' + miss.slice(0, 4).join(', ') + (miss.length > 4 ? '…' : ''); return; }
+  $('#setupErr').textContent = '';
+  G = {lists, pools:null, race};
+  await buildGame();
+});
+/* year mode: pick the years now (the spin reveals them), fetch their charts, deal each player a song per year */
+async function buildYearGame() {
+  const R = S.rounds, span = [];
+  for (let y = S.y0; y <= S.y1; y++) span.push(y);
+  const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  let bag = [];
+  const draw = () => { if (!bag.length) bag = shuffle(span); return bag.pop(); };
+  const years = [], pools = new Map(), bad = new Set();
+  $('#progBar').style.width = '0%';
+  while (years.length < R) {
+    if (bad.size >= span.length) throw new Error('Could not load any Billboard charts for those years. Check your connection and try again.');
+    let y = draw();
+    if (bad.has(y)) continue;
+    if (!pools.has(y)) {
+      $('#progTxt').textContent = `Pulling the ${y} year-end chart…`;
+      try { const c = await chartFor(y); pools.set(y, c.map(x => ({...x, alts:[...x.alts], artist:mainArtist(x.credit)}))); }
+      catch { bad.add(y); continue; }
+    }
+    years.push(y);
+    $('#progBar').style.width = (years.length / R * 100) + '%';
+  }
+  G.years = years; G.spun = new Set(); G.lists = null;
+  G.pools = [[], []]; G.used = new Map();
+  for (const y of pools.keys()) G.used.set('bb' + y, new Set());
+  G.turns = [];
+  years.forEach((y, r) => {
+    for (const p of r % 2 ? [1, 0] : [0, 1]) {
+      const pool = pools.get(y), akey = 'bb' + y;
+      G.pools[p][r] = pool;
+      const pi = pickYear(pool, +S.diff, G.used.get(akey), akey);
+      G.turns.push({key:G.turns.length + ':' + Math.random(), akey, p, owner:p, a:r, t:r, pi, year:y, artist:'', track:pool[pi], pts:null});
+    }
+  });
+  G.idx = 0; G.score = [0, 0]; G.over = false;
+  G.cfg = {year:true, diff:+S.diff, time:+S.time, clip:Math.min(+S.clip, +S.time), mode:S.mode, bonus:S.bonus === '1', full:S.audio === 'full' && SERVED, n:R, y0:S.y0, y1:S.y1};
+  $('#progTxt').textContent = 'Warming up the turntable…';
+  await sourceFor(G.turns[0]).catch(() => {});
+  startPlay();
+}
+function startPlay() {
+  relayLoading(false);
+  show('game');
+  if (G.race) raceBegin(); else turnIntro();
+}
+async function buildGame() {
+  show('loading'); $('#loadErr').textContent = ''; $('#backSetup').classList.add('hidden');
+  $('#progBar').style.width = '0%'; $('#progTxt').textContent = '';
+  if (G.race) relayLoading(true);
+  const fail = e => { const msg = e.message || 'Could not load songs.'; $('#loadErr').textContent = msg; $('#backSetup').classList.remove('hidden'); relayLoading(false); if (G.race) send({type:'loadErr', msg}); };
+  if (G.year) {
+    try { return await buildYearGame(); }
+    catch (e) { return fail(e); }
+  }
+  const {lists} = G, n = S.songs, total = S.artists * 2;
+  let done = 0;
+  const step = msg => { $('#progBar').style.width = (done / total * 100) + '%'; $('#progTxt').textContent = msg; };
+  try {
+    const akey = (p, i) => lists[p][i].src + lists[p][i].id;
+    if (!G.pools) {
+      G.pools = [[], []];
+      const byArtist = new Map();
+      for (const p of [0, 1]) for (let i = 0; i < S.artists; i++) {
+        step(`Finding songs by ${lists[p][i].name}…`);
+        const k = akey(p, i);
+        if (!byArtist.has(k)) byArtist.set(k, await trackPool(lists[p][i]));
+        G.pools[p][i] = byArtist.get(k);
+        if (G.pools[p][i].length < n) throw new Error(`Only ${G.pools[p][i].length} playable songs found for ${lists[p][i].name}. Pick another artist or lower songs per artist.`);
+        done++;
+      }
+    }
+    G.used = new Map();
+    for (const p of [0, 1]) for (let i = 0; i < S.artists; i++) if (!G.used.has(akey(p, i))) G.used.set(akey(p, i), new Set());
+    G.picks = G.pools.map((ps, p) => ps.map((pool, i) => pickTiers(pool, n, +S.diff, G.used.get(akey(p, i)), akey(p, i))));
+    G.turns = [];
+    for (let t = 0; t < n; t++) for (let a = 0; a < S.artists; a++) for (const p of [0, 1]) {
+      const owner = S.own === '1' ? p : 1 - p;
+      const pi = G.picks[owner][a][t];
+      G.turns.push({key:G.turns.length + ':' + Math.random(), akey:akey(owner, a), p, owner, a, t, pi, artist:lists[owner][a].name, track:G.pools[owner][a][pi], pts:null});
+    }
+    G.idx = 0; G.score = [0, 0]; G.over = false; G.cfg = {diff:+S.diff, time:+S.time, clip:Math.min(+S.clip, +S.time), mode:S.mode, bonus:S.bonus === '1', full:S.audio === 'full' && SERVED, n};
+    step('Warming up the turntable…');
+    await sourceFor(G.turns[0]).catch(() => {});
+    done = total; step('');
+    startPlay();
+  } catch (e) {
+    fail(e);
+  }
+}
+$('#backSetup').addEventListener('click', () => { G = null; show('setup'); renderSetup(); if (NET.role === 'host') send({type:'toSetup'}); });
+
+function setAct(p) { document.documentElement.style.setProperty('--act', COLORS[p]); }
+function renderScore() {
+  const T = G.turns[G.idx], n = G.cfg.n;
+  $('#score').innerHTML = [0, 1].map(p => `<div class="sc ${p ? 'r' : ''} ${T && T.p === p ? 'on' : ''}" style="--c:${COLORS[p]}"><span class="pts">${G.score[p]}</span><span class="nm">${esc(S.names[p])}</span></div>`)
+    .join(`<div class="mid"><b>Turn ${Math.min(G.idx + 1, G.turns.length)} of ${G.turns.length}</b>${!T ? '' : G.cfg.year ? `Round ${T.t + 1} of ${n} · ${G.spun.has(T.t) ? T.year : 'year ?'}` : `Round ${T.t + 1} of ${n} · ${tierName(T.t, n)}`}</div>`);
+  renderLog();
+}
+function renderLog() {
+  const A = G.cfg.year ? 1 : S.artists, n = G.cfg.n, max = 100 * (G.cfg.bonus ? 2 : 1);
+  const cells = (p) => {
+    let h = '';
+    for (let a = 0; a < A; a++) for (let t = 0; t < n; t++) {
+      const k = G.turns.findIndex(x => x.p === p && x.t === t && (G.cfg.year || x.a === a)), T = G.turns[k];
+      const st = T.pts == null ? '' : T.pts ? `background:${COLORS[p]};opacity:${0.35 + 0.65 * T.pts / max}` : '';
+      h += `<div class="cell ${T.pts === 0 ? 'zero' : ''} ${k === G.idx ? 'cur' : ''}" style="${st}" title="${T.pts == null ? '' : esc(T.track.title)}">${T.pts == null ? '' : T.pts}</div>`;
+    }
+    return h;
+  };
+  $('#log').innerHTML = `<div class="players" style="margin:0">${[0, 1].map(p => `<div class="pcol" style="--c:${COLORS[p]}"><h3 style="font-size:18px;margin-bottom:12px">${esc(S.names[p])}'s board</h3>
+    <div class="hdrs" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${Array.from({length:n}, (_, t) => `<span>${G.cfg.year ? (G.spun.has(t) ? G.years[t] : '?') : 'Round ' + (t + 1)}</span>`).join('')}</div>
+    <div class="grid" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cells(p)}</div>
+    <p class="lg">${G.cfg.year ? `Years ${G.cfg.y0}–${G.cfg.y1} · ${YDIFF[G.cfg.diff - 1].tag}` : `Rows: ${G.lists[S.own === '1' ? p : 1 - p].map(a => esc(a.name)).join(' · ')}`}</p></div>`).join('')}</div>`;
+}
+
+/* ---------- a turn ---------- */
+let tick = null, countdown = null;
+function clearTimers() { cancelAnimationFrame(tick); clearTimeout(countdown); tick = countdown = null; }
+async function turnIntro() {
+  clearTimers(); stopAudio();
+  const T = G.turns[G.idx];
+  if (!T) return finish();
+  setAct(T.p); renderScore();
+  $('#vinyl').className = 'vinyl'; $('#vinyl').innerHTML = vinyl();
+  const head = G.cfg.year
+    ? `<p class="who">${esc(S.names[T.p])}, you're up</p><h2>${T.year}</h2><span class="tier">${esc(YDIFF[G.cfg.diff - 1].tag)}</span>`
+    : `<p class="who">${esc(S.names[T.p])}, you're up</p><h2>${esc(T.artist)}</h2><span class="tier">${esc(tierName(T.t, G.cfg.n))}${G.cfg.bonus ? ` · ×${(1 + T.t / Math.max(1, G.cfg.n - 1)).toFixed(2).replace(/\.?0+$/, '')}` : ''}</span>`;
+  const g = G, live = () => g === G && !G.over && G.turns[G.idx] === T;
+  let settled = false;
+  const ready = (async () => {
+    let s = await sourceFor(T);
+    if (s.kind === 'yt') { try { await cueYT(s); } catch { s = await sourceFor(T, true); } }
+    return s;
+  })().finally(() => { settled = true; });
+  ready.catch(() => {});
+  const nx = G.turns[G.idx + 1];
+  if (G.cfg.year && !G.spun.has(T.t)) { await spinYear(T); if (!live()) return; }
+  for (let c = 3; c > 0; c--) {
+    $('#panel').innerHTML = `${head}<p class="count" aria-live="polite">${c}</p>`;
+    await new Promise(r => countdown = setTimeout(r, 1000));
+    if (G.turns[G.idx] !== T) return;
+  }
+  if (!settled) $('#panel').innerHTML = `${head}<p class="verdict" style="margin-top:20px">Cueing the track…</p>`;
+  let P;
+  try { P = await ready; } catch {
+    if (G.turns[G.idx] !== T) return;
+    $('#panel').innerHTML = `${head}<p class="verdict" style="margin-top:20px">This song won't load.</p><div class="btns"><button type="button" id="skip">Skip, no points</button></div>`;
+    $('#skip').onclick = () => { T.pts = 0; markPlayed(T.akey, T.track.id); G.idx++; turnIntro(); };
+    return;
+  }
+  if (G.turns[G.idx] !== T) return;
+  if (nx) sourceFor(nx).catch(() => {});
+  playTurn(T, P, head);
+}
+/* the year reel: a column of random years that decelerates onto this round's year */
+async function spinYear(T) {
+  await spinReel(G.years[T.t], G.cfg.y0, G.cfg.y1, `Round ${T.t + 1} of ${G.cfg.n}`, `It's ${G.years[T.t]}. You each get a different song from the ${G.years[T.t]} Billboard Year-End Hot 100.`, () => { G.spun.add(T.t); renderScore(); });
+}
+async function spinReel(y, lo, hi, who, res, landed) {
+  const list = [];
+  for (let i = 0; i < 30; i++) { let v; do { v = lo + Math.floor(Math.random() * (hi - lo + 1)); } while (hi > lo && v === list[i - 1]); list.push(v); }
+  if (hi > lo && list[29] === y) list[29] = y === lo ? hi : lo;
+  list.push(y);
+  $('#panel').innerHTML = `<p class="who">${esc(who)}</p><h2 style="font-size:clamp(24px,3vw,32px)">Spinning the year…</h2>
+    <div class="reel" aria-hidden="true"><div class="strip">${list.map(v => `<span>${v}</span>`).join('')}</div></div>
+    <p class="note" style="color:inherit;opacity:.85" id="spinRes" aria-live="polite"></p>`;
+  $('#vinyl').className = 'vinyl spin fast';
+  const strip = $('.reel .strip'), h = strip.firstElementChild.offsetHeight, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  void strip.offsetHeight; await sleep(30);
+  strip.style.transition = still ? 'none' : 'transform 3s cubic-bezier(.12,.72,.16,1)';
+  strip.style.transform = `translateY(${-h * (list.length - 1)}px)`;
+  await sleep(still ? 50 : 3100);
+  if (!$('.reel')) return;
+  $('.reel').classList.add('landed'); $('#vinyl').className = 'vinyl';
+  $('#spinRes').textContent = res;
+  landed();
+  await sleep(1800);
+}
+const multFor = T => !G.cfg.bonus ? 1 : G.cfg.year ? 1 + (T.track.rank - 1) / 99 : 1 + T.t / Math.max(1, G.cfg.n - 1);
+async function playTurn(T, P, head) {
+  const lim = G.cfg.time, mult = multFor(T);
+  let options = G.cfg.mode === 'choice' ? choicesFor(T) : null;
+  T.tries = []; T.lastTry = null;
+  let t0w = null, over = false;
+  const elapsed = () => t0w == null ? 0 : (performance.now() - t0w) / 1000;
+  const avail = e => Math.round((10 + 90 * Math.max(0, 1 - e / lim)) * mult);
+  const end = (ok, e) => { if (over) return; over = true; clearTimers(); stopAudio(); reveal(T, P, ok, ok ? avail(e) : 0, avail); };
+  const paint = () => {
+    $('#panel').innerHTML = `${head}
+    <div class="timer"><div class="bar" aria-hidden="true"><i id="timeBar" style="width:100%"></i></div><span class="secs" id="left" aria-label="Seconds left">${lim.toFixed(1)}</span></div>
+    <p class="avail">Worth <b id="avail">${avail(0)}</b> points</p>
+    ${options ? `<div class="choices" id="choices">${options.map((o, i) => `<button type="button" data-i="${i}">${esc(o)}</button>`).join('')}</div>`
+      : `<form class="guess" id="gform" autocomplete="off"><input type="text" id="gin" placeholder="Song title" aria-label="Your guess" enterkeyhint="send"><button type="submit">Guess</button></form><div class="tries" id="tries"></div>`}
+    <div class="btns"><button type="button" class="ghost" id="replay">Replay clip</button><button type="button" class="ghost" id="give">Give up</button></div>
+    <p class="guardtag">${esc(GUARD_TXT[P.guard] || '')}</p>`;
+    $('#replay').onclick = () => { audioCtx().resume(); playSrc(P, P.start, P.len).catch(() => {}); $('#vinyl').classList.add('spin'); };
+    $('#give').onclick = () => end(false, null);
+    if (options) {
+      $('#choices').onclick = ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        const e = elapsed(), ok = options[+b.dataset.i] === T.track.title;
+        b.classList.add(ok ? 'right' : 'wrong'); T.lastTry = {text:options[+b.dataset.i], e};
+        end(ok, e);
+      };
+    } else {
+      const gin = $('#gin'); gin.focus();
+      $('#gform').onsubmit = ev => {
+        ev.preventDefault();
+        const v = gin.value.trim(); if (!v || over) return;
+        const e = elapsed();
+        if (titleOk(v, T.track)) return end(true, e);
+        T.tries.push(v); T.lastTry = {text:v, e};
+        $('#tries').innerHTML = T.tries.map(x => `<span>${esc(x)}</span>`).join('');
+        gin.value = ''; gin.classList.remove('shake'); void gin.offsetWidth; gin.classList.add('shake');
+      };
+    }
+  };
+  paint();
+  $('#vinyl').className = 'vinyl spin';
+  try { await playSrc(P, P.start, P.len); }
+  catch {
+    if (P.kind !== 'yt' || over) return;
+    try { P = await sourceFor(T, true); if (options) options = choicesFor(T); paint(); await playSrc(P, P.start, P.len); } catch { return end(false, null); }
+  }
+  if (over) return stopAudio();
+  t0w = performance.now();
+  const loop = () => {
+    const e = elapsed();
+    $('#timeBar').style.width = Math.max(0, 100 - e / lim * 100) + '%';
+    $('#left').textContent = Math.max(0, lim - e).toFixed(1);
+    $('#avail').textContent = avail(e);
+    $('#vinyl').classList.toggle('spin', playingUntil > performance.now());
+    if (e >= lim) return end(false, null);
+    tick = requestAnimationFrame(loop);
+  };
+  tick = requestAnimationFrame(loop);
+}
+function choicesFor(T) {
+  const pool = G.pools[T.owner][T.a].map(x => x.title).filter(x => norm(x) !== norm(T.track.title));
+  const pick = [];
+  while (pick.length < 3 && pool.length) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return [...pick, T.track.title].sort(() => Math.random() - 0.5);
+}
+function reveal(T, P, ok, pts, avail) {
+  T.pts = pts; markPlayed(T.akey, T.track.id);
+  G.score[T.p] += pts; renderScore();
+  $('#vinyl').className = 'vinyl'; $('#vinyl').innerHTML = vinyl(T.track.cover);
+  const canOverride = !ok && G.cfg.mode === 'type' && T.lastTry;
+  const Y = G.cfg.year;
+  $('#panel').innerHTML = `<p class="who">${esc(S.names[T.p])} · ${Y ? `${T.year} · #${T.track.rank} on the year-end chart${G.cfg.bonus ? ` · ×${multFor(T).toFixed(2)}` : ''}` : `${esc(T.artist)} · ${esc(tierName(T.t, G.cfg.n))}`}</p>
+    <p class="verdict" aria-live="polite">${ok ? `Got it! +${pts}` : 'No points this time'}</p>
+    <div class="reveal"><img src="${esc(T.track.cover)}" alt=""><div><h3>${esc(T.track.title)}</h3><p style="margin:.3em 0 0;opacity:.85">${esc(Y ? T.track.credit : T.track.album)}</p></div></div>
+    <div class="btns">
+      <button type="button" id="next">${G.idx + 1 < G.turns.length ? `Next: ${esc(S.names[G.turns[G.idx + 1].p])}` : 'See results'}</button>
+      <button type="button" class="ghost" id="full">Play with vocals</button>
+      ${canOverride ? `<button type="button" class="ghost" id="ovr">Count “${esc(T.lastTry.text.slice(0, 24))}” as right</button>` : ''}
+    </div>`;
+  $('#next').onclick = () => { audioCtx().resume(); G.idx++; turnIntro(); };
+  $('#full').onclick = () => { audioCtx().resume(); playSrc(P, 0, P.kind === 'pv' ? P.buf.duration : 900).catch(() => {}); $('#vinyl').classList.add('spin'); };
+  if (canOverride) $('#ovr').onclick = () => {
+    const v = avail(T.lastTry.e); G.score[T.p] += v - T.pts; T.pts = v;
+    $('.verdict').textContent = `Counted by the judge: +${v}`; $('#ovr').remove(); renderScore();
+  };
+  $('#next').focus();
+}
+function finish() {
+  clearTimers(); stopAudio(); G.over = true;
+  $('#again').classList.remove('hidden'); $('#newSetup').classList.remove('hidden'); $('#endNote').textContent = '';
+  const [a, b] = G.score, w = a === b ? -1 : a > b ? 0 : 1;
+  setAct(w < 0 ? 0 : w);
+  $('#endSub').textContent = `${a} to ${b}`;
+  $('#endTitle').textContent = w < 0 ? "It's a tie." : `${S.names[w]} wins.`;
+  $('#stats').innerHTML = [0, 1].map(p => {
+    const mine = G.turns.filter(t => t.p === p && t.pts != null), hit = mine.filter(t => t.pts > 0);
+    const deep = hit.reduce((m, t) => Math.max(m, G.cfg.year ? t.track.rank : t.t), -1);
+    return `<div class="stat" style="--c:${COLORS[p]}"><h3 style="font-size:20px">${esc(S.names[p])}</h3><div class="big">${G.score[p]}</div>
+      <div class="kv"><div><b>${hit.length}/${mine.length}</b><span>Songs named</span></div><div><b>${deep < 0 ? '–' : G.cfg.year ? '#' + deep : esc(tierName(deep, G.cfg.n))}</b><span>${G.cfg.year ? 'Lowest chart spot named' : 'Deepest hit'}</span></div><div><b>${hit.length ? Math.round(hit.reduce((s, t) => s + t.pts, 0) / hit.length) : 0}</b><span>Avg points per hit</span></div></div>
+      <div class="tl">${mine.map(t => `<div><span>${esc(t.track.title)} <em>· ${esc(G.cfg.year ? `${t.track.credit}, ${t.year}` : t.artist)}</em></span><b style="text-align:right">${t.pts}</b></div>`).join('')}</div></div>`;
+  }).join('');
+  show('end');
+}
+$('#quit').addEventListener('click', () => { if (!G) return; if (G.race) hostEnd(); else finish(); });
+$('#again').addEventListener('click', () => {
+  audioCtx().resume(); srcCache.clear();
+  if (G && G.race && !online()) { $('#endNote').textContent = 'The other player is not connected any more.'; return; }
+  buildGame();
+});
+$('#newSetup').addEventListener('click', () => { G = null; show('setup'); renderSetup(); if (NET.role === 'host') send({type:'toSetup'}); });
+
+/* ---------- online race: two browsers joined by a room code (PeerJS over WebRTC) ----------
+   The host's browser picks the songs and referees; each browser plays the clip itself and times its own answers. */
+const online = () => !!(NET.conn && NET.conn.open);
+const send = m => { if (online()) try { NET.conn.send(m); } catch {} };
+let peerLib = null;
+function loadPeer() {
+  return peerLib ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload = () => res(window.Peer); s.onerror = () => { peerLib = null; rej(new Error('Could not load the connection library. Check your internet.')); };
+    document.head.append(s);
+  });
+}
+const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PFX = 'deepcuts-race-v1-';
+function leaveRoom() {
+  const {conn, peer} = NET;
+  NET.conn = NET.peer = NET.role = null; NET.status = '';
+  try { conn && conn.close(); } catch {}
+  try { peer && peer.destroy(); } catch {}
+}
+function netFail(e, role) {
+  if (NET.role !== role) return;
+  const t = e && e.type;
+  const msg = t === 'peer-unavailable' ? `No open room with code ${NET.code}. Check the code, or ask for a new invite link.`
+    : t === 'timeout' ? 'Could not reach that room. Check the code and try again.'
+    : t === 'browser-incompatible' ? 'This browser cannot do online play. Try Chrome, Edge, Firefox or Safari.'
+    : ['network', 'server-error', 'socket-error', 'socket-closed'].includes(t) ? 'Could not reach the connection server. Check your internet and try again.'
+    : 'The connection failed' + (t ? ` (${t})` : '') + '. Try again.';
+  leaveRoom(); NET.status = 'err:' + msg; renderSetup();
+}
+async function hostRoom() {
+  leaveRoom(); NET.role = 'host'; NET.me = 0; NET.code = ''; NET.status = 'Opening a room…'; renderNet();
+  let Peer;
+  try { Peer = await loadPeer(); } catch (e) { leaveRoom(); NET.status = 'err:' + e.message; return renderNet(); }
+  const code = Array.from({length:5}, () => CODE_CH[Math.floor(Math.random() * CODE_CH.length)]).join('');
+  const peer = NET.peer = new Peer(PFX + code, {debug:0});
+  peer.on('open', () => { if (NET.peer !== peer) return; NET.code = code; NET.status = ''; renderNet(); });
+  peer.on('error', e => { if (NET.peer !== peer) return; if (e.type === 'unavailable-id') return hostRoom(); if (e.type !== 'peer-unavailable') netFail(e, 'host'); });
+  peer.on('disconnected', () => { if (NET.peer === peer && !online()) try { peer.reconnect(); } catch {} });
+  peer.on('connection', c => {
+    if (NET.peer !== peer) return;
+    if (online()) { c.on('open', () => { c.send({type:'full'}); setTimeout(() => c.close(), 800); }); return; }
+    wire(c);
+  });
+}
+async function joinRoom(code) {
+  code = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) { NET.status = 'err:Room codes are 5 letters or numbers.'; return renderNet(); }
+  leaveRoom(); NET.role = 'guest'; NET.me = 1; NET.code = code; NET.status = 'Connecting…'; renderNet();
+  let Peer;
+  try { Peer = await loadPeer(); } catch (e) { leaveRoom(); NET.status = 'err:' + e.message; return renderNet(); }
+  const peer = NET.peer = new Peer({debug:0});
+  peer.on('open', () => {
+    if (NET.peer !== peer) return;
+    wire(peer.connect(PFX + code, {reliable:true, serialization:'json'}));
+    setTimeout(() => { if (NET.peer === peer && !online()) netFail({type:'timeout'}, 'guest'); }, 15000);
+  });
+  peer.on('error', e => { if (NET.peer === peer) netFail(e, 'guest'); });
+}
+function wire(c) {
+  NET.conn = c;
+  c.on('open', () => {
+    if (NET.conn !== c) return;
+    NET.status = '';
+    if (NET.role === 'guest') {
+      NET.rtt = 1e9;
+      for (let k = 0; k < 8; k++) setTimeout(() => send({type:'ping', t:performance.now()}), k * 150);
+      if (/^Player \d$/.test(S.names[1])) S.names[1] = /^Player \d$/.test(S.names[0]) ? 'Player 2' : S.names[0];
+      sendMine();
+    } else sendLobby();
+    renderSetup();
+  });
+  NET.seen = performance.now();
+  c.on('data', m => {
+    if (NET.conn !== c || !m || !m.type) return;
+    NET.seen = performance.now();
+    if (m.type === 'hb') return;
+    if (m.type === 'bye') { NET.conn = null; try { c.close(); } catch {} return netLost(); }
+    (NET.role === 'host' ? hostMsg : clientMsg)(m);
+  });
+  c.on('close', () => { if (NET.conn === c) { NET.conn = null; netLost(); } });
+  c.on('error', () => {});
+}
+/* heartbeat: a closed tab or dropped connection is noticed within seconds */
+setInterval(() => {
+  if (!online()) return;
+  send({type:'hb'});
+  if (performance.now() - NET.seen > 12000) { const c = NET.conn; NET.conn = null; try { c.close(); } catch {} netLost(); }
+}, 2000);
+addEventListener('pagehide', () => send({type:'bye'}));
+function netLost() {
+  clearTimers(); stopAudio(); relayLoading(false);
+  if (C) C.tok = {};
+  const inGame = !$('#setup').classList.contains('hidden') ? false : true;
+  if (NET.role === 'host') {
+    if (G) G.over = true; RC = null;
+    NET.status = 'err:The other player disconnected. They can rejoin with the same code.';
+  } else {
+    leaveRoom(); NET.status = 'err:Lost the connection to the room. Join again with the same code.';
+  }
+  if (inGame) { G = null; show('setup'); }
+  renderSetup();
+}
+function renderNet() {
+  const box = $('#olBox');
+  if (S.net !== 'online') { box.innerHTML = ''; return; }
+  const st = NET.status, err = st.startsWith('err:') ? `<span class="err">${esc(st.slice(4))}</span>` : st.startsWith('tip:') ? `<span class="note">${esc(st.slice(4))}</span>` : '';
+  const leave = `<button type="button" class="ghost" data-act="leave">${NET.role === 'host' ? 'Close room' : 'Leave'}</button>`;
+  if (online()) box.innerHTML = `<span class="netdot" aria-hidden="true"></span><span><b>Connected.</b> ${NET.role === 'host'
+    ? `${esc(S.names[1])} is in room <b>${NET.code}</b>. You pick the settings and start the game.`
+    : `You're in ${esc(S.names[0])}'s room. Fill in your name${S.gm === 'artist' ? ' and artists' : ''}, then wait for them to start.`}</span>${leave}`;
+  else if (NET.role === 'host' && NET.code) box.innerHTML = `<span>Room code</span><span class="code">${NET.code}</span>
+    <button type="button" data-act="copy">Copy invite link</button><span class="note" id="copied">Send the link or the code to the other player. Waiting for them to join…</span>${leave}${err}`;
+  else if (NET.role) box.innerHTML = `<span class="note">${esc(NET.status)}</span>`;
+  else box.innerHTML = `<button type="button" data-act="host">Create a room</button><span class="note">or join one</span>
+    <input type="text" id="codeIn" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off" value="${esc(NET.code)}"><button type="button" class="ghost" data-act="join">Join</button>${err}`;
+}
+$('#online').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  audioCtx().resume();
+  if (b.closest('.seg')) { S.net = b.dataset.v; if (S.net === 'local') leaveRoom(); $('#setupErr').textContent = ''; save(); return renderSetup(); }
+  const act = b.dataset.act;
+  if (act === 'host') hostRoom();
+  if (act === 'join') joinRoom($('#codeIn').value);
+  if (act === 'leave') { leaveRoom(); renderSetup(); }
+  if (act === 'copy') {
+    const link = location.origin + location.pathname + '?room=' + NET.code;
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => { $('#copied').textContent = 'Link copied: ' + link; }, () => { $('#copied').textContent = 'Invite link: ' + link; });
+  }
+});
+$('#online').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'codeIn') { audioCtx().resume(); joinRoom(e.target.value); } });
+
+/* lobby: the host shares settings and their column; the guest shares their own name and artists */
+const SHARED = ['gm', 'rounds', 'y0', 'y1', 'artists', 'songs', 'diff', 'clip', 'time', 'mode', 'bonus', 'guard', 'audio'];
+const slot = a => a ? {q:a.q || '', id:a.id, src:a.src, name:a.name, pic:a.pic, busy:a.busy} : {};
+function sendLobby() {
+  if (NET.role !== 'host' || !online()) return;
+  const s = {}; for (const k of SHARED) s[k] = S[k];
+  send({type:'lobby', s, name:S.names[0], list:Array.from({length:S.artists}, (_, i) => slot(S.lists[0][i]))});
+}
+function sendMine() {
+  if (NET.role !== 'guest' || !online()) return;
+  send({type:'mine', name:S.names[1], list:Array.from({length:S.artists}, (_, i) => slot(S.lists[1][i]))});
+}
+let relayT = 0;
+function relayLoading(on) {
+  clearInterval(relayT);
+  if (on) { send({type:'loading'}); relayT = setInterval(() => send({type:'loading', w:$('#progBar').style.width, t:$('#progTxt').textContent}), 400); }
+}
+
+/* ---------- host: referee ---------- */
+let RC = null;
+const all = m => { clientMsg(m); send(m); };
+const toHost = m => { m.p = NET.me; if (NET.role === 'host') hostMsg(m); else send(m); };
+function headFor(T) {
+  return G.cfg.year ? {who:`Round ${T.t + 1} of ${G.cfg.n}`, h:String(T.year), tag:YDIFF[G.cfg.diff - 1].tag, label:String(T.year)}
+    : {who:`${S.names[T.owner]}'s artist`, h:T.artist, tag:tierName(T.t, G.cfg.n), label:T.artist};
+}
+const trackInfo = T => ({title:T.track.title, alts:T.track.alts || [], cover:T.track.cover || '', sub:G.cfg.year ? T.track.credit : T.track.album,
+  info:G.cfg.year ? `${T.year} · #${T.track.rank} on the year-end chart` : `${T.artist} · ${tierName(T.t, G.cfg.n)}`});
+function raceBegin() {
+  G.over = false; G.idx = 0; G.score = [0, 0]; RC = null;
+  all({type:'game', n:G.turns.length, names:S.names, lim:G.cfg.time, mode:G.cfg.mode});
+  hostTurn();
+}
+async function hostTurn() {
+  if (G.over || !online()) return;
+  const T = G.turns[G.idx];
+  if (!T) return hostEnd();
+  const rc = RC = {i:G.idx, T, ready:new Set(), bad:false, outs:new Set(), hits:[], done:false, next:new Set()};
+  const spin = G.cfg.year && !G.spun.has(T.t) ? {year:T.year, lo:G.cfg.y0, hi:G.cfg.y1} : null;
+  if (spin) G.spun.add(T.t);
+  all({type:'prep', i:G.idx, n:G.turns.length, head:headFor(T), p:T.p, spin});
+  const s = await sourceFor(T).catch(() => null);
+  if (RC !== rc) return;
+  if (!s) return decide(rc, true);
+  sendTurn(rc, s);
+  const nx = G.turns[G.idx + 1];
+  if (nx) sourceFor(nx).catch(() => {});
+}
+function sendTurn(rc, s) {
+  const T = rc.T;
+  rc.src = s; rc.ready = new Set(); rc.bad = false;
+  all({type:'turn', i:rc.i, head:headFor(T), mult:multFor(T), lim:G.cfg.time, options:G.cfg.mode === 'choice' ? choicesFor(T) : null,
+    track:trackInfo(T), src:{kind:s.kind, id:s.id, url:T.track.preview, start:s.start, len:s.len, guard:s.guard}});
+}
+async function hostMsg(m) {
+  const rc = RC;
+  switch (m.type) {
+    case 'ping': return send({type:'pong', t:m.t, h:performance.now()});
+    case 'mine':
+      S.names[1] = String(m.name || 'Player 2').slice(0, 24);
+      S.lists[1] = (m.list || []).map(slot);
+      try { localStorage.setItem('deepcuts', JSON.stringify(S)); } catch {}
+      if (!$('#setup').classList.contains('hidden')) renderSetup(); else renderNet();
+      return;
+    case 'try': if (rc && m.i === rc.i && !rc.done) all({type:'try', i:m.i, p:m.p, text:String(m.text).slice(0, 60)}); return;
+  }
+  if (!rc || m.i !== rc.i) return;
+  if (m.type === 'ready') {
+    if (!m.ok) rc.bad = true;
+    rc.ready.add(m.p);
+    if (rc.ready.size < 2) return;
+    if (rc.bad && rc.src.kind === 'yt') {
+      const s = await sourceFor(rc.T, true).catch(() => null);
+      if (RC !== rc) return;
+      return s ? sendTurn(rc, s) : decide(rc, true);
+    }
+    if (rc.bad) return decide(rc, true);
+    all({type:'go', i:rc.i, at:performance.now() + 3300});
+    rc.safety = setTimeout(() => decide(rc), (3.3 + G.cfg.time + 8) * 1000);
+  } else if (m.type === 'hit' && !rc.done) {
+    rc.hits.push({p:m.p, e:+m.e});
+    rc.timer ||= setTimeout(() => decide(rc), 500);
+  } else if (m.type === 'out' && !rc.done) {
+    rc.outs.add(m.p);
+    if (rc.outs.size >= 2 && !rc.hits.length) decide(rc);
+  } else if (m.type === 'next' && rc.done) {
+    rc.next.add(m.p);
+    if (rc.next.size >= 2) { G.idx++; hostTurn(); }
+  }
+}
+function decide(rc, failed) {
+  if (rc.done || RC !== rc) return;
+  rc.done = true; clearTimeout(rc.timer); clearTimeout(rc.safety);
+  const T = rc.T, best = rc.hits.sort((a, b) => a.e - b.e)[0];
+  const pts = best ? Math.round((10 + 90 * Math.max(0, 1 - best.e / G.cfg.time)) * multFor(T)) : 0;
+  T.pts = pts; T.win = best ? best.p : -1; T.e = best ? best.e : null;
+  if (best) G.score[best.p] += pts;
+  markPlayed(T.akey, T.track.id);
+  all({type:'result', i:rc.i, win:T.win, pts, e:T.e, score:G.score, failed:!!failed, track:trackInfo(T), last:rc.i + 1 >= G.turns.length});
+}
+function hostEnd() {
+  if (!G) return;
+  G.over = true; RC = null; clearTimers();
+  all({type:'end', score:G.score, names:S.names,
+    list:G.turns.filter(t => t.pts != null).map(t => ({title:t.track.title, sub:G.cfg.year ? `${t.track.credit}, ${t.year}` : t.artist, win:t.win, pts:t.pts, e:t.e}))});
+}
+
+/* ---------- both browsers: what the player sees in a race ---------- */
+let C = null;
+function clientMsg(m) {
+  switch (m.type) {
+    case 'pong': {
+      const now = performance.now(), rtt = now - m.t;
+      if (rtt < NET.rtt) { NET.rtt = rtt; NET.off = m.h - (m.t + now) / 2; }
+      return;
+    }
+    case 'full': leaveRoom(); NET.status = 'err:That room already has two players.'; return renderSetup();
+    case 'lobby':
+      for (const k of SHARED) if (m.s[k] != null) S[k] = m.s[k];
+      S.names[0] = String(m.name || 'Player 1').slice(0, 24); S.lists[0] = (m.list || []).map(slot);
+      if (!$('#setup').classList.contains('hidden')) renderSetup();
+      return;
+    case 'toSetup': if (NET.role === 'guest') { C = null; clearTimers(); stopAudio(); show('setup'); renderSetup(); } return;
+    case 'loading':
+      if (NET.role !== 'guest') return;
+      if ($('#loading').classList.contains('hidden')) { show('loading'); $('#loadErr').textContent = ''; $('#backSetup').classList.add('hidden'); }
+      if (m.w != null) { $('#progBar').style.width = m.w; $('#progTxt').textContent = m.t; }
+      return;
+    case 'loadErr':
+      if (NET.role !== 'guest') return;
+      show('loading'); $('#loadErr').textContent = m.msg + ` ${S.names[0]} needs to change the settings.`; $('#backSetup').classList.remove('hidden');
+      return;
+    case 'game':
+      C = {n:m.n, names:m.names, lim:m.lim, mode:m.mode, score:[0, 0], res:[], i:-1, tok:{}};
+      if (NET.role === 'guest') S.names = [...m.names];
+      show('game'); return;
+    case 'prep': return C && racePrep(m);
+    case 'turn': return C && raceLoad(m);
+    case 'go': return C && C.turn && m.i === C.i && raceGo(m);
+    case 'try':
+      if (C && m.i === C.i && m.p !== NET.me && $('#tries')) $('#tries').insertAdjacentHTML('beforeend', `<span class="opp">${esc(C.names[m.p])}: ${esc(m.text)}</span>`);
+      return;
+    case 'result': return C && m.i === C.i && raceResult(m);
+    case 'end': return C && raceEnd(m);
+  }
+}
+const headHtml = h => `<p class="who">${esc(h.who)}</p><h2>${esc(h.h)}</h2><span class="tier">${esc(h.tag)} · race</span>`;
+function renderRace() {
+  const h = C.head;
+  $('#score').innerHTML = [0, 1].map(p => `<div class="sc ${p ? 'r' : ''} ${p === NET.me ? 'on' : ''}" style="--c:${COLORS[p]}"><span class="pts">${C.score[p]}</span><span class="nm">${esc(C.names[p])}${p === NET.me ? ' (you)' : ''}</span></div>`)
+    .join(`<div class="mid"><b>Song ${Math.min(C.i + 1, C.n)} of ${C.n}</b>${h ? esc(h.label) : ''}</div>`);
+  $('#log').innerHTML = `<div class="pcol" style="--c:var(--gold)"><h3 style="font-size:18px;margin-bottom:12px">Race log</h3><div class="racelog">${Array.from({length:C.n}, (_, i) => {
+    const r = C.res[i];
+    return `<div class="cell ${r && r.win < 0 ? 'zero' : ''} ${i === C.i ? 'cur' : ''}" style="${r && r.win >= 0 ? `background:${COLORS[r.win]}` : ''}" title="${r ? esc(r.title) : ''}">${r ? r.pts : ''}</div>`; }).join('')}</div>
+    <p class="lg">One square per song, filled with the color of whoever named it first.</p></div>`;
+}
+async function racePrep(m) {
+  const tok = C.tok = {};
+  clearTimers(); stopAudio();
+  C.i = m.i; C.n = m.n; C.turn = null; C.P = null; C.ready = null;
+  C.head = m.spin ? {...m.head, label:'year ?'} : m.head;
+  setAct(m.p); renderRace();
+  $('#vinyl').className = 'vinyl'; $('#vinyl').innerHTML = vinyl();
+  if (m.spin) {
+    C.spinning = spinReel(m.spin.year, m.spin.lo, m.spin.hi, m.head.who, `It's ${m.spin.year}. You both race on two songs from the ${m.spin.year} Billboard Year-End Hot 100.`, () => { if (C.tok === tok) { C.head = m.head; renderRace(); } });
+  } else {
+    C.spinning = null;
+    $('#panel').innerHTML = `${headHtml(m.head)}<p class="verdict" style="margin-top:20px">Cueing the song…</p>`;
+  }
+}
+async function raceLoad(m) {
+  const tok = C.tok;
+  C.turn = m; C.head = m.head;
+  let P = null, ok = true;
+  try {
+    if (m.src.kind === 'pv') P = {kind:'pv', buf:await decode(m.src.url), start:m.src.start, len:m.src.len, guard:m.src.guard};
+    else { P = {...m.src}; await cueYT(P); }
+  } catch { ok = false; }
+  if (C.spinning) await C.spinning;
+  if (C.tok !== tok || C.turn !== m) return;
+  C.P = P; renderRace();
+  $('#panel').innerHTML = `${headHtml(m.head)}<p class="verdict" style="margin-top:20px">${ok ? `Ready. Waiting for ${esc(C.names[1 - NET.me])}…` : 'Trying another version…'}</p>`;
+  toHost({type:'ready', i:m.i, ok});
+}
+function raceGo(m) {
+  const tok = C.tok, T = C.turn, at = m.at - (NET.role === 'host' ? 0 : NET.off), head = headHtml(T.head);
+  let shown = 0;
+  const count = () => {
+    if (C.tok !== tok) return;
+    const left = at - performance.now();
+    if (left <= 0) return racePlay(T, tok);
+    const n = Math.min(3, Math.ceil(left / 1000));
+    if (n !== shown) { shown = n; $('#panel').innerHTML = `${head}<p class="count" aria-live="polite">${n}</p>`; }
+    countdown = setTimeout(count, Math.min(100, left));
+  };
+  count();
+}
+async function racePlay(T, tok) {
+  const lim = T.lim, mult = T.mult, P = C.P, head = headHtml(T.head), other = esc(C.names[1 - NET.me]);
+  const options = T.options;
+  let t0 = null, locked = false;
+  const elapsed = () => t0 == null ? 0 : (performance.now() - t0) / 1000;
+  const avail = e => Math.round((10 + 90 * Math.max(0, 1 - e / lim)) * mult);
+  const lock = msg => {
+    if (locked) return; locked = true;
+    for (const el of document.querySelectorAll('#panel input, #choices button, #give')) el.disabled = true;
+    $('#raceMsg').textContent = msg;
+  };
+  $('#panel').innerHTML = `${head}
+    <div class="timer"><div class="bar" aria-hidden="true"><i id="timeBar" style="width:100%"></i></div><span class="secs" id="left" aria-label="Seconds left">${lim.toFixed(1)}</span></div>
+    <p class="avail">Worth <b id="avail">${avail(0)}</b> points</p>
+    ${options ? `<div class="choices" id="choices">${options.map((o, i) => `<button type="button" data-i="${i}">${esc(o)}</button>`).join('')}</div>`
+      : `<form class="guess" id="gform" autocomplete="off"><input type="text" id="gin" placeholder="Song title" aria-label="Your guess" enterkeyhint="send"><button type="submit">Guess</button></form>`}
+    <div class="tries" id="tries"></div>
+    <p class="verdict" id="raceMsg" aria-live="polite" style="min-height:1.2em;margin:8px 0 0"></p>
+    <div class="btns"><button type="button" class="ghost" id="replay">Replay clip</button><button type="button" class="ghost" id="give">Pass</button></div>
+    <p class="guardtag">${esc(GUARD_TXT[P.guard] || '')}</p>`;
+  $('#replay').onclick = () => { audioCtx().resume(); playSrc(P, P.start, P.len).catch(() => {}); $('#vinyl').classList.add('spin'); };
+  $('#give').onclick = () => { lock(`You passed. Waiting for ${other}…`); toHost({type:'out', i:T.i}); };
+  if (options) $('#choices').onclick = ev => {
+    const b = ev.target.closest('button'); if (!b || locked) return;
+    const e = elapsed(), ok = options[+b.dataset.i] === T.track.title;
+    b.classList.add(ok ? 'right' : 'wrong');
+    if (ok) { lock(`Right, in ${e.toFixed(1)} s. Checking who was first…`); toHost({type:'hit', i:T.i, e}); }
+    else { lock(`Wrong one. Waiting for ${other}…`); toHost({type:'out', i:T.i}); }
+  };
+  else {
+    const gin = $('#gin'); gin.focus();
+    $('#gform').onsubmit = ev => {
+      ev.preventDefault();
+      const v = gin.value.trim(); if (!v || locked) return;
+      const e = elapsed();
+      if (titleOk(v, T.track)) { lock(`Right, in ${e.toFixed(1)} s. Checking who was first…`); return toHost({type:'hit', i:T.i, e}); }
+      toHost({type:'try', i:T.i, text:v});
+      $('#tries').insertAdjacentHTML('beforeend', `<span>${esc(v)}</span>`);
+      gin.value = ''; gin.classList.remove('shake'); void gin.offsetWidth; gin.classList.add('shake');
+    };
+  }
+  $('#vinyl').className = 'vinyl spin';
+  try { await playSrc(P, P.start, P.len); } catch { if (C.tok === tok) { lock(`The song would not play here. Waiting for ${other}…`); toHost({type:'out', i:T.i}); } return; }
+  if (C.tok !== tok) return stopAudio();
+  t0 = performance.now();
+  const timeUp = () => { if (C.tok !== tok || locked) return; lock(`Time's up. Waiting for ${other}…`); toHost({type:'out', i:T.i}); };
+  countdown = setTimeout(timeUp, lim * 1000 + 50);
+  const loop = () => {
+    if (C.tok !== tok) return;
+    const e = elapsed();
+    $('#timeBar').style.width = Math.max(0, 100 - e / lim * 100) + '%';
+    $('#left').textContent = Math.max(0, lim - e).toFixed(1);
+    $('#avail').textContent = avail(e);
+    $('#vinyl').classList.toggle('spin', playingUntil > performance.now());
+    if (e < lim) tick = requestAnimationFrame(loop);
+  };
+  tick = requestAnimationFrame(loop);
+}
+function raceResult(m) {
+  C.tok = {}; clearTimers(); stopAudio();
+  C.score = m.score; C.res[m.i] = {win:m.win, pts:m.pts, title:m.track.title};
+  renderRace();
+  if (m.win >= 0) setAct(m.win);
+  const t = m.track, P = C.P;
+  const verdict = m.win < 0 ? (m.failed ? "This song wouldn't load. No points." : 'Nobody got it.')
+    : m.win === NET.me ? `You got it first! +${m.pts}` : `${esc(C.names[m.win])} got it first, in ${m.e.toFixed(1)} s. +${m.pts}`;
+  $('#vinyl').className = 'vinyl'; $('#vinyl').innerHTML = vinyl(t.cover);
+  $('#panel').innerHTML = `<p class="who">${esc(t.info)}</p>
+    <p class="verdict" aria-live="polite">${verdict}</p>
+    <div class="reveal">${t.cover ? `<img src="${esc(t.cover)}" alt="">` : ''}<div><h3>${esc(t.title)}</h3><p style="margin:.3em 0 0;opacity:.85">${esc(t.sub || '')}</p></div></div>
+    <div class="btns"><button type="button" id="next">${m.last ? 'See results' : 'Next song'}</button>${P ? '<button type="button" class="ghost" id="full">Play with vocals</button>' : ''}</div>`;
+  $('#next').onclick = () => {
+    audioCtx().resume(); stopAudio();
+    $('#next').disabled = true; $('#next').textContent = `Waiting for ${C.names[1 - NET.me]}…`;
+    toHost({type:'next', i:m.i});
+  };
+  if (P) $('#full').onclick = () => { audioCtx().resume(); playSrc(P, 0, P.kind === 'pv' ? P.buf.duration : 900).catch(() => {}); $('#vinyl').classList.add('spin'); };
+  $('#next').focus();
+}
+function raceEnd(m) {
+  C.tok = {}; clearTimers(); stopAudio();
+  const [a, b] = m.score, w = a === b ? -1 : a > b ? 0 : 1;
+  setAct(w < 0 ? 0 : w);
+  $('#endSub').textContent = `${a} to ${b}`;
+  $('#endTitle').textContent = w < 0 ? "It's a tie." : w === NET.me ? 'You win.' : `${m.names[w]} wins.`;
+  $('#stats').innerHTML = [0, 1].map(p => {
+    const won = m.list.filter(t => t.win === p), fast = won.reduce((x, t) => Math.min(x, t.e), Infinity);
+    return `<div class="stat" style="--c:${COLORS[p]}"><h3 style="font-size:20px">${esc(m.names[p])}</h3><div class="big">${m.score[p]}</div>
+      <div class="kv"><div><b>${won.length}/${m.list.length}</b><span>Songs won</span></div><div><b>${isFinite(fast) ? fast.toFixed(1) + ' s' : '–'}</b><span>Fastest answer</span></div><div><b>${won.length ? Math.round(won.reduce((s, t) => s + t.pts, 0) / won.length) : 0}</b><span>Avg points per win</span></div></div>
+      <div class="tl">${won.map(t => `<div><span>${esc(t.title)} <em>· ${esc(t.sub)}</em></span><b style="text-align:right">${t.pts}</b></div>`).join('') || '<p class="note">No songs won this time.</p>'}</div></div>`;
+  }).join('');
+  const host = NET.role === 'host';
+  $('#again').classList.toggle('hidden', !host); $('#newSetup').classList.toggle('hidden', !host);
+  $('#endNote').textContent = host ? '' : `Waiting for ${m.names[0]} to start a rematch or change the settings.`;
+  show('end');
+}
+document.addEventListener('pointerdown', () => { if (ac && ac.state === 'suspended') ac.resume(); });
+
+{ const room = new URLSearchParams(location.search).get('room'); if (room) { S.net = 'online'; NET.code = room.toUpperCase().slice(0, 5); NET.status = 'tip:Press Join to enter the room.'; } }
+renderSetup();
+for (const p of [0, 1]) S.lists[p].forEach((a, i) => { if (a && a.q && !a.id && i < S.artists) resolve(p, i, a.q); });
+window.__deepcuts = {chartFor, resolveBB, pickYear, titleOk, get played() { return played; }, markPlayed, features, previewWindow, fullPlan, lyricsFor, ytFind, sourceFor, isMatch, findArtist, trackPool, audioCtx, get G() { return G; }, yt:() => ytP};
+}
+</script>
+</body>
+</html>
