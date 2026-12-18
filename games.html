@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f3f1,#121214);--card:light-dark(#fff,#1c1c20);--ink:light-dark(#121214,#f1f1ee);--mute:light-dark(#62626a,#a3a3ad)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:48px 20px}
+h1,h2{font-family:Unbounded,Inter,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,48px);margin-bottom:28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+a.game{display:grid;gap:10px;padding:28px;border-radius:22px;text-decoration:none;color:#fff;min-height:220px;align-content:end;transition:transform .15s}
+a.game:hover{transform:translateY(-4px)}
+a.game:focus-visible{outline:3px solid #ffd23f;outline-offset:3px}
+a.game h2{font-size:30px}
+a.game p{margin:0;opacity:.88}
+.dc{background:linear-gradient(135deg,#ff5a36,#2f6bff)}
+.cb{background:radial-gradient(ellipse at 30% 30%,#2a7a5b,#123a2b)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Games</h1>
+  <div class="grid">
+    <a class="game dc" href="./"><h2>Deep Cuts</h2><p>1v1 song guessing. Artist mode or year mode, on one screen or as an online race.</p></a>
+    <a class="game cb" href="cabo/"><h2>Cabo</h2><p>Online card game for 2 to 6 players. Remember your cards, swap your way low, call Cabo.</p></a>
+  </div>
+</main>
+</body>
+</html>
