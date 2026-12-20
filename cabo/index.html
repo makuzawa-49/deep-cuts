@@ -17,6 +17,7 @@ button,input{font:inherit;color:inherit}
 button{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
 button.ghost{background:transparent;color:var(--ink)}
 button:disabled{opacity:.4;cursor:default}
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 input[type=text]{min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
 input[type=text]:focus{border-color:var(--ink)}
@@ -73,7 +74,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .card.k0 .cv{color:#fff;background:var(--ok);border-radius:99px;padding:0 5px}
 button.card{cursor:pointer;border-width:2px}
 button.card.face{border-color:#d8d3c3}
-button.card:hover{transform:translateY(-4px)}
+@media (hover:hover){button.card:hover{transform:translateY(-4px)}}
 .card.can{box-shadow:0 0 0 3px var(--gold),0 4px 10px rgba(0,0,0,.35)}
 .card.sel{box-shadow:0 0 0 4px var(--sel),0 4px 10px rgba(0,0,0,.35);transform:translateY(-5px)}
 .slot{width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.1);border:2px dashed rgba(255,255,255,.22)}
@@ -85,7 +86,7 @@ button.card:hover{transform:translateY(-4px)}
 
 /* table */
 body.playing>header{display:none}
-#table{background:radial-gradient(ellipse at 50% 45%,var(--felt),var(--felt2));color:#f6f2e6;min-height:100vh;padding:10px 14px 20px}
+#table{background:radial-gradient(ellipse at 50% 45%,var(--felt),var(--felt2));color:#f6f2e6;min-height:100vh;min-height:100dvh;padding:10px 14px 20px}
 #table .bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;max-width:1240px;margin:0 auto 10px;font-size:14px}
 #table .bar button{min-height:36px;padding:0 14px}
 #table .bar b{font-family:Unbounded,sans-serif;letter-spacing:.08em}
@@ -121,8 +122,12 @@ body.playing>header{display:none}
 .prompt p{margin:0}
 .prompt .row{gap:10px}
 .cabo-bar{background:var(--gold);color:#222;border-radius:12px;padding:8px 14px;font-weight:700;text-align:center;max-width:820px;width:100%;margin:0 auto}
-#table button.stick{background:var(--gold);border-color:var(--gold);color:#222}
-#table button.stick[aria-pressed=true]{background:transparent;color:var(--gold)}
+#table button.stick.stick{background:var(--gold);border-color:var(--gold);color:#222}
+#table button.stick.stick[aria-pressed=true]{background:#12221b;color:var(--gold)}
+#table button.ghost.cabo{color:var(--gold);border-color:var(--gold)}
+.lastlog{display:none}
+#away{position:fixed;top:0;left:0;right:0;z-index:10;background:var(--gold);color:#222;font-weight:700;text-align:center;padding:8px 12px;font-size:14px}
+@media (hover:none){.kbd{display:none}}
 .side{display:grid;gap:12px;align-content:start}
 .logbox{background:rgba(0,0,0,.2);border-radius:16px;padding:12px 14px}
 .logbox h3{font-size:13px;margin-bottom:6px;opacity:.8}
@@ -135,7 +140,46 @@ body.playing>header{display:none}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-weight:500;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:9;transition:opacity .25s;max-width:90vw}
 #toast:empty{opacity:0;pointer-events:none}
 @media (max-width:900px){.layout{grid-template-columns:1fr}.hero .wrap{grid-template-columns:1fr}.fan{display:none}}
-@media (max-width:560px){.mine .card,.mine .slot{--w:64px}.opps .card,.opps .slot{--w:38px}.pile .card,.pile .slot{--w:54px}.held .card{--w:60px}.mid{grid-template-columns:1fr}}
+/* phones: everything needed to play fits on one screen, the log goes below */
+@media (max-width:640px){
+  header{padding:10px 14px}
+  .hero .wrap{padding-block:24px}
+  .box{padding:16px;margin:16px auto}
+  #table{padding:6px 8px calc(16px + env(safe-area-inset-bottom))}
+  #table .bar{gap:6px 10px;font-size:12px;margin-bottom:6px}
+  #table .bar .tl{display:none}
+  #table .bar button{min-height:32px;padding:0 12px;font-size:13px}
+  .main{gap:7px}
+  .opps{gap:6px}
+  .seat{padding:5px 8px 8px;gap:4px;border-radius:12px}
+  .seat .nm{font-size:12px;gap:4px}
+  .seat .grid{gap:4px}
+  .opps .card,.opps .slot{--w:min(var(--ow),6.8vh)}
+  .opps.o1 .card,.opps.o1 .slot{--w:min(var(--ow),7.4vh)}
+  .opps.o1{--ow:62px}.opps.o2{--ow:52px}.opps.o3{--ow:44px}.opps.o4,.opps.o5{--ow:34px}
+  .mine .seat{padding:6px 14px 8px}
+  .mine .card,.mine .slot{--w:clamp(46px,9.6vh,82px)}
+  .mid{grid-template-columns:auto minmax(0,1fr);gap:10px;padding:8px 10px;border-radius:14px}
+  .piles{gap:6px}
+  .pile{font-size:10px;gap:2px}
+  .pile .card,.pile .slot,.held .card{--w:clamp(36px,6.4vh,50px)}
+  .prompt{display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:6px;min-height:124px}
+  .prompt>*{flex-basis:100%}
+  .prompt .row{display:contents}
+  .prompt .row>*{flex-basis:auto}
+  /* the stick button floats in the bottom-right corner, beside your hand, so it never moves */
+  .prompt .row.stickrow{display:block;position:fixed;right:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:5;flex-basis:auto}
+  .stickrow .note{display:none}
+  #table .prompt .stickrow button{min-height:52px;max-width:112px;padding:6px 14px;border-radius:16px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+  .prompt h3{font-size:14px}
+  .prompt p{font-size:12.5px;line-height:1.3}
+  #table .prompt button{min-height:40px;padding:4px 14px;font-size:13.5px;line-height:1.15}
+  .lastlog{display:block;font-size:12px;line-height:1.3;text-align:center;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+  .cabo-bar{padding:4px 10px;font-size:13px}
+  .results{font-size:14px}
+  #log{max-height:none}
+  #toast{bottom:auto;top:10px}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -161,6 +205,7 @@ body.playing>header{display:none}
 
 <dialog id="rules"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:22px">Rules</h2><button type="button" class="ghost" id="rulesClose">Close</button></div><div class="rules" id="rulesText2"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="away" role="status" hidden>Lost touch with the host. Reconnecting…</div>
 
 <script>
 'use strict';
@@ -176,7 +221,7 @@ const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 const val = c => c.r === 'K' ? (c.s === '♦' ? 0 : 13) : c.r === 'A' ? 1 : c.r === 'J' ? 11 : c.r === 'Q' ? 12 : +c.r;
 const POWER = {'7':'self', '8':'self', '9':'other', '10':'other', J:'blind', Q:'blind', K:'king'};
 const POWER_TXT = {self:'peek at one of their own cards', other:"peek at someone else's card",
-  blind:"blind swap one of their cards with someone else's", king:"look at one of their cards and one of someone else's, then decide whether to swap them"};
+  blind:"blind swap one of their cards with someone else's", king:"look at one of their cards and one of someone else's, then swap them"};
 const POWER_YOU = {self:'peek at one of your cards', other:"peek at someone else's card", blind:'blind swap', king:'use the King'};
 const nm = c => c.r + c.s;
 const aRank = r => ({A:'an Ace', J:'a Jack', Q:'a Queen', K:'a King', '8':'an 8'})[r] || 'a ' + r;
@@ -185,13 +230,13 @@ const RULES = `
 <h3>Goal</h3><p style="margin:0">Have the lowest total when the game ends. One game, one winner: the winner gets a point on the room's tally.</p>
 <h3>Card values</h3><ul><li>Ace = 1, 2 to 10 = face value</li><li>Jack = 11, Queen = 12</li><li><b>King of diamonds = 0</b>, every other King = 13</li><li>No jokers</li></ul>
 <h3>Start</h3><ul><li>Everyone gets 4 face-down cards in a 2×2 grid.</li><li>You look at your <b>bottom two</b> once, then they turn face down. Remember them!</li></ul>
-<h3>Your turn: do one</h3><ul><li><b>Draw</b> from the deck, then swap it with one of your cards (the old card is discarded face up) or discard it.</li><li><b>Take the top discard</b> and swap it with one of your cards.</li><li><b>Call Cabo</b> instead of drawing.</li></ul>
+<h3>Your turn: do one</h3><ul><li><b>Draw</b> from the deck, then swap it with one of your cards (the old card is discarded face up) or discard it.</li><li><b>Take the top discard</b> and swap it with one of your cards.</li></ul><p style="margin:4px 0 0">Then end your turn, or call Cabo.</p>
 <h3>Power cards</h3><p style="margin:0 0 4px">Only when you <b>draw</b> one from the deck and discard it straight away. Using it is optional.</p>
-<ul><li>7, 8: peek at one of your own cards</li><li>9, 10: peek at someone else's card</li><li>Jack, Queen: <b>blind swap</b> one of your cards with someone else's</li><li>Any King: look at one of yours and one of someone else's, then choose to swap or not</li></ul>
+<ul><li>7, 8: peek at one of your own cards</li><li>9, 10: peek at someone else's card</li><li>Jack, Queen: <b>blind swap</b> one of your cards with someone else's</li><li>Any King: look at one of yours and one of someone else's, then you <b>must swap</b> them. (You can skip the power before you look.)</li></ul>
 <h3>Sticking</h3><ul><li>When a card hits the discard pile, anyone can stick a card of the <b>same rank</b> on it, from any hand, until the next player draws. First correct stick wins.</li>
 <li>Stick a wrong card: it gets shown to everyone, stays put, and you take a face-down penalty card.</li>
 <li>Stick someone else's card correctly: you give them one of your cards in its place.</li><li>No cards left counts as 0.</li></ul>
-<h3>Cabo</h3><ul><li>Call it at the start of your turn instead of drawing. Everyone else gets one more turn.</li><li>Your cards are <b>not</b> locked: others can still swap them and stick them.</li></ul>
+<h3>Cabo</h3><ul><li>Call it at the <b>end of your turn</b>, after you've played. Everyone else gets one more turn.</li><li>Your cards are <b>not</b> locked: others can still swap them and stick them.</li></ul>
 <h3>Winning</h3><ul><li>All cards are revealed and the lowest total wins.</li><li>If the Cabo caller ties for lowest, the tie goes to the others.</li><li>Ties between other players are shared wins.</li></ul>`;
 $('#rulesText').innerHTML = RULES; $('#rulesText2').innerHTML = RULES;
 $('#rulesBtn').onclick = () => $('#rules').showModal();
@@ -231,7 +276,7 @@ async function roomKeys(code) {
 }
 function mqttConnect(lib, url) {
   return new Promise((res, rej) => {
-    const c = lib.connect(url, {connectTimeout:8000, reconnectPeriod:2000, clean:true, clientId:'cb_' + rid()});
+    const c = lib.connect(url, {connectTimeout:8000, reconnectPeriod:2000, keepalive:15, clean:true, clientId:'cb_' + rid()});
     const t = setTimeout(() => { c.end(true); rej(new Error('timeout')); }, 9000);
     c.once('connect', () => { clearTimeout(t); res(c); });
     c.once('error', e => { clearTimeout(t); c.end(true); rej(e); });
@@ -274,9 +319,11 @@ function later(ms, fn) {
   const j = {at:Date.now() + ms, run() { if (!jobs.delete(j)) return; fn(); }};
   jobs.add(j); setTimeout(() => j.run(), ms); return j;
 }
-let tickN = 0;
+let tickN = 0, lastTick = Date.now();
 function tick() {
   const now = Date.now();
+  if (now - lastTick > 5000) resumed();   // the page was frozen (phone locked, app in the background)
+  lastTick = now;
   for (const j of [...jobs]) if (j.at <= now) j.run();
   if (++tickN % 2 === 0) heartbeat();
 }
@@ -287,7 +334,7 @@ const NET = {role:null, client:null, raw:null, code:'', me:'', host:'', joined:f
 let ROOM = null;   // host only: who is in the room
 let G = null;      // host only: the whole game, hidden cards included
 let R = null;      // what this browser shows: {room, v}
-const UI = {stick:false, fxQ:0, fxN:0, fl:{}};
+const UI = {stick:false, away:false, fxQ:0, fxN:0, fl:{}};
 
 let myName = localStorage.getItem('cabo-name') || '';
 $('#name').value = myName;
@@ -322,7 +369,7 @@ function leave() {
   if (NET.raw) NET.raw(NET.role === 'host' ? {type:'closed'} : {type:'bye'});
   const c = NET.client;
   Object.assign(NET, {role:null, client:null, raw:null, bye:null, me:'', host:'', joined:false, tok:null, seq:0, status:''});
-  ROOM = G = R = null; UI.stick = false;
+  ROOM = G = R = null; UI.stick = false; UI.away = false;
   if (c) setTimeout(() => { try { c.end(true); } catch {} }, 500);
 }
 function lost(msg) { leave(); NET.status = 'err:' + msg; render(); }
@@ -376,6 +423,7 @@ function guestMsg(m) {
   }
   if (!NET.joined) return;
   NET.hostSeen = performance.now();
+  if (UI.away) { UI.away = false; render(); }
   if (m.type === 'gone') return NET.raw({type:'join', name:myName});
   if (m.type === 'closed') return lost('The host closed the room.');
   if (m.type === 'note') return toast(m.text);
@@ -416,10 +464,31 @@ function heartbeat() {
     if (tickN % 6 === 0) push();   // a full refresh every few seconds, in case a message got lost
   } else if (NET.joined) {
     NET.raw({type:'hb'});
-    if (now - NET.hostSeen > 12000) lost('Lost the connection to the room. Join again with the same code to get your seat back.');
+    const gap = now - NET.hostSeen;
+    if (gap > 90000) lost('Lost the connection to the room. Join again with the same code to get your seat back.');
+    else if (gap > 12000) { if (!UI.away) { UI.away = true; render(); } NET.raw({type:'join', name:myName}); }
   }
 }
 addEventListener('pagehide', () => { if (NET.bye) NET.bye(); });
+/* after a freeze, give everyone a fresh grace period instead of dropping them, and say hello again */
+function resumed() {
+  const t = performance.now();
+  NET.hostSeen = t;
+  if (ROOM) for (const p of ROOM.players) p.seen = t;
+  if (NET.role === 'guest' && NET.joined) NET.raw({type:'join', name:myName});
+  if (NET.role === 'host') push();
+}
+/* keep the phone screen on while a game is on screen */
+let wake = null, waking = false;
+async function keepAwake() {
+  const want = !!(R && R.v) && document.visibilityState === 'visible';
+  if (want && !wake && !waking && navigator.wakeLock) {
+    waking = true;
+    try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } catch {}
+    waking = false;
+  } else if (!want && wake) { wake.release().catch(() => {}); wake = null; }
+}
+document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') tick(); });
 
 /* the host sends every player their own view of the table: only the cards that player is allowed to see */
 let pushQ = false;
@@ -484,10 +553,19 @@ const has = p => G.hands[p].some(Boolean);
 const others = s => G.hands.some((h, p) => p !== s && h.some(Boolean));
 function trim(h) { while (h.length > 4 && h.at(-1) === null && !(G.give && G.hands[G.give.to] === h && G.give.i === h.length - 1)) h.pop(); }
 function toDiscard(c) { G.discard.push(c); G.stick = {rank:c.r}; }
-function endTurn() {
+function clearTurn() {
   const g = G;
-  g.power = null; g.drawn = null; g.from = null; g.phase = 'turn';
+  g.power = null; g.drawn = null; g.from = null;
   for (const m of g.vis) for (const k in m) if (m[k] === Infinity) m[k] = 0;
+}
+/* the player has played: they now end their turn or call Cabo (no choice once someone has called it) */
+function endTurn() {
+  clearTurn();
+  if (G.cabo < 0) G.phase = 'end'; else nextTurn();
+}
+function nextTurn() {
+  const g = G;
+  g.phase = 'turn';
   if (g.cabo >= 0 && --g.left <= 0) return lastCall();
   g.turn = (g.turn + 1) % g.seats.length;
 }
@@ -531,7 +609,7 @@ function doGive(j, auto) {
 }
 function stick(s, p, i) {
   const g = G;
-  if (!['turn', 'drawn', 'power', 'last'].includes(g.phase)) return;
+  if (!['turn', 'drawn', 'power', 'end', 'last'].includes(g.phase)) return;
   const c = g.hands[p] && g.hands[p][i];
   if (!c) return;
   if (!g.stick || g.give) return note(g.seats[s], 'Too late: someone already stuck, or the next player drew.');
@@ -578,12 +656,14 @@ function hostAct(id, m) {
       if (!g.discard.length || !has(s)) return;
       g.drawn = g.discard.pop(); g.from = 'discard'; g.phase = 'drawn'; g.stick = null;
       say(`${N(s)} took the ${nm(g.drawn)} from the discard pile.`);
-    } else if (a === 'cabo') {
-      if (g.cabo >= 0) return;
-      g.cabo = s; g.left = g.seats.length - 1;
+    } else return;
+  } else if (g.phase === 'end' && mine) {
+    if (a === 'cabo' && g.cabo < 0) {
+      g.cabo = s; g.left = g.seats.length - 1; g.phase = 'turn';
       say(`${N(s)} called CABO! Everyone else gets one more turn.`);
       g.turn = (s + 1) % g.seats.length;
-    } else return;
+    } else if (a === 'pass') nextTurn();
+    else return;
   } else if (g.phase === 'drawn' && mine) {
     if (a === 'swap') {
       const old = at(s, m.i);
@@ -602,7 +682,7 @@ function hostAct(id, m) {
     } else return;
   } else if (g.phase === 'power' && mine) {
     const P = g.power;
-    if (a === 'skip') { say(`${N(s)} skipped the power.`); endTurn(); }
+    if (a === 'skip' && P.step === 'pick') { say(`${N(s)} skipped the power.`); endTurn(); }
     else if (a === 'pick' && P.step === 'pick') {
       const c = at(m.p, m.i);
       if (!c) return;
@@ -631,13 +711,13 @@ function hostAct(id, m) {
           }
         }
       }
-    } else if ((a === 'kswap' || a === 'kkeep') && P.step === 'decide') {
+    } else if (a === 'kswap' && P.step === 'decide') {
       const [[p1, i1], [p2, i2]] = P.sel;
-      if (a === 'kswap' && H[p1][i1] && H[p2][i2]) {
+      if (H[p1][i1] && H[p2][i2]) {
         [H[p1][i1], H[p2][i2]] = [H[p2][i2], H[p1][i1]];
         flash('swap', [p1, i1], [p2, i2]);
         say(`${N(s)} swapped their ${pos(i1)} card with ${N(p2)}'s ${pos(i2)} card.`);
-      } else say(`${N(s)} kept the cards where they were.`);
+      }
       endTurn();
     } else return;
   } else return;
@@ -648,12 +728,12 @@ function hostCmd(a) {
   if (NET.role !== 'host' || !ROOM) return;
   if (a === 'start' || a === 'again') return newGame();
   if (a === 'lobby') { G = null; ROOM.players = ROOM.players.filter(p => p.online); return push(); }
-  if (a === 'skip' && G && G.turn >= 0) {
+  if (a === 'skipTurn' && G && G.turn >= 0) {
     const g = G, p = ROOM.players.find(x => x.id === g.seats[g.turn]);
     if (!p || p.online || g.give) return;
     if (g.phase === 'drawn') { if (g.from === 'deck') toDiscard(g.drawn); else g.discard.push(g.drawn); }
     say(`${N(g.turn)} is offline, so their turn was skipped.`);
-    endTurn(); push();
+    clearTurn(); nextTurn(); push();
   }
 }
 function view(id) {
@@ -689,8 +769,10 @@ function toast(t) { $('#toast').textContent = t; clearTimeout(toastT); toastT = 
 function render() {
   const v = R && R.v;
   $('#home').hidden = !!v; $('#table').hidden = !v; document.body.classList.toggle('playing', !!v);
+  $('#away').hidden = !UI.away;
   renderLobby();
   if (v) renderTable(v);
+  keepAwake();
 }
 function renderLobby() {
   const box = $('#lobbyBox'), st = NET.status;
@@ -767,9 +849,9 @@ function promptHtml(v) {
   const me = v.you, myTurn = v.turn === me && me >= 0, cur = v.turn >= 0 ? v.names[v.turn] : '';
   const host = NET.role === 'host';
   const curPl = v.turn >= 0 && R.room.players.find(x => x.id === v.seats[v.turn]);
-  const skip = host && curPl && !curPl.online && !['over', 'last', 'peek'].includes(v.phase) ? `<button type="button" class="ghost" data-a="skip">Skip ${esc(cur)}'s turn</button>` : '';
-  const stickBtn = v.stick && me >= 0 ? `<div class="row"><button type="button" class="stick" data-a="stickArm" aria-pressed="${UI.stick}">${UI.stick ? 'Now tap the card · cancel' : `Stick ${aRank(v.stick)}`}</button>
-    <span class="note">${UI.stick ? 'Any hand. Wrong card = penalty card.' : 'Press S'}</span></div>` : '';
+  const skip = host && curPl && !curPl.online && !['over', 'last', 'peek'].includes(v.phase) ? `<button type="button" class="ghost" data-a="skipTurn">Skip ${esc(cur)}'s turn</button>` : '';
+  const stickBtn = v.stick && me >= 0 ? `<div class="row stickrow"><button type="button" class="stick" data-a="stickArm" aria-pressed="${UI.stick}">${UI.stick ? 'Now tap the card <span class="kbd">· cancel</span>' : `Stick ${aRank(v.stick)}`}</button>
+    <span class="note">${UI.stick ? 'Any hand. Wrong card = penalty card.' : '<span class="kbd">Press S</span>'}</span></div>` : '';
   let h = '';
   if (v.phase === 'over') {
     const r = v.result, order = v.seats.map((_, p) => p).sort((a, b) => r.tot[a] - r.tot[b] || r.win.includes(b) - r.win.includes(a));
@@ -789,20 +871,24 @@ function promptHtml(v) {
     h = v.give.from === me ? `<h3>Give ${esc(v.names[v.give.to])} one of your cards</h3><p>Tap one of your cards. It goes into the empty spot in their hand. (15 seconds, or a random one goes.)</p>`
       : `<h3>${esc(v.names[v.give.from])} is giving ${v.give.to === me ? 'you' : esc(v.names[v.give.to])} a card…</h3>`;
   } else if (myTurn && v.phase === 'turn') {
-    h = `<h3>Your turn</h3><p>Draw from the deck, or take the ${v.top ? nm(v.top) : 'top card'} from the discard pile (tap a pile).</p>
-      ${v.cabo < 0 ? '<div class="row"><button type="button" class="ghost" data-a="cabo">Call Cabo</button><span class="note">instead of drawing</span></div>' : ''}`;
+    h = `<h3>Your turn</h3><p>Draw from the deck, or take the ${v.top ? nm(v.top) : 'top card'} from the discard pile (tap a pile).</p>`;
+  } else if (myTurn && v.phase === 'end') {
+    h = `<h3>End your turn, or call Cabo?</h3><p>Call Cabo if you think you have the lowest hand. Everyone else gets one more turn.</p>
+      <div class="row"><button type="button" data-a="pass">End turn</button><button type="button" class="ghost cabo" data-a="cabo">Call Cabo</button></div>`;
   } else if (myTurn && v.phase === 'drawn') {
     const k = v.from === 'deck' && POWER[v.drawn.r];
     h = `<h3>You ${v.from === 'deck' ? 'drew' : 'took'} the ${nm(v.drawn)}</h3><p>Tap one of your cards to swap it in${v.from === 'deck' ? ', or discard it' : ''}.</p>
       ${v.from === 'deck' ? `<div class="row"><button type="button" data-a="toss">Discard it${k ? ` and ${POWER_YOU[k]}` : ''}</button></div>` : ''}`;
   } else if (myTurn && v.phase === 'power') {
     const k = v.power.kind;
-    if (v.power.step === 'decide') h = `<h3>Swap these two cards?</h3><p>Both are face up for you only.</p><div class="row"><button type="button" data-a="kswap">Swap them</button><button type="button" class="ghost" data-a="kkeep">Leave them</button></div>`;
+    if (v.power.step === 'decide') h = `<h3>Have a look, then swap</h3><p>Both cards are face up for you only. With a King, once you've looked you have to swap them.</p><div class="row"><button type="button" data-a="kswap">Swap them</button></div>`;
     else h = `<h3>${k === 'self' ? 'Peek at one of your cards' : k === 'other' ? "Peek at someone else's card" : k === 'blind' ? 'Blind swap' : 'King: look at two cards'}</h3>
-      <p>${k === 'self' ? 'Tap one of your cards.' : k === 'other' ? "Tap one of another player's cards." : `Tap one of your cards and one of someone else's${k === 'blind' ? '. They swap without anyone seeing them.' : '. You see both, then decide.'}`}</p>
+      <p>${k === 'self' ? 'Tap one of your cards.' : k === 'other' ? "Tap one of another player's cards." : `Tap one of your cards and one of someone else's${k === 'blind' ? '. They swap without anyone seeing them.' : '. You see both, then they swap.'}`}</p>
       <div class="row"><button type="button" class="ghost" data-a="skip">Skip the power</button></div>`;
   } else if (v.phase === 'drawn') {
     h = `<h3>${esc(cur)} ${v.from === 'deck' ? 'drew a card' : `took the ${nm(v.drawn)}`}</h3><p class="note">They're choosing where it goes.</p>`;
+  } else if (v.phase === 'end') {
+    h = `<h3>${esc(cur)} is finishing their turn</h3><p class="note">They may call Cabo.</p>`;
   } else if (v.phase === 'power') {
     h = `<h3>${esc(cur)} is using a power</h3><p class="note">They may ${POWER_TXT[v.power.kind]}.</p>`;
   } else {
@@ -821,10 +907,11 @@ function renderTable(v) {
   const tally = R.room.players.map(x => `${esc(x.name)} ${x.wins}`).join(' · ');
   const cam = v.cabo >= 0 && !['over', 'last'].includes(v.phase)
     ? `<div class="cabo-bar">${v.cabo === me ? 'You' : esc(v.names[v.cabo])} called Cabo · ${v.left} turn${v.left === 1 ? '' : 's'} left</div>` : '';
-  $('#table').innerHTML = `<div class="bar"><span>Room <b>${R.room.code}</b></span><span>Game ${v.n}</span><span>Tally: ${tally}</span><span class="sp"></span>
+  $('#table').innerHTML = `<div class="bar"><span>Room <b>${R.room.code}</b></span><span>Game ${v.n}</span><span class="tl">Tally: ${tally}</span><span class="sp"></span>
       <button type="button" class="ghost" data-a="rules">Rules</button><button type="button" class="ghost" data-a="leave">${NET.role === 'host' ? 'Close room' : 'Leave'}</button></div>
     <div class="layout"><div class="main">
-      <div class="opps">${order.map(p => seatHtml(v, p)).join('')}</div>
+      <div class="opps o${order.length}">${order.map(p => seatHtml(v, p)).join('')}</div>
+      ${v.log.length ? `<div class="lastlog">${esc(v.log.at(-1))}</div>` : ''}
       ${cam}
       <div class="mid"><div class="piles">
         <div class="pile">${deck}<span>Deck · ${v.deck}</span></div>
@@ -846,7 +933,7 @@ $('#table').addEventListener('click', e => {
     if (NET.role === 'host' && !confirm('Close the room? The game ends for everyone.')) return;
     leave(); history.replaceState(null, '', location.pathname); return render();
   }
-  if (['again', 'lobby', 'skip'].includes(a)) return hostCmd(a);
+  if (['again', 'lobby', 'skipTurn'].includes(a)) return hostCmd(a);
   act(a);
 });
 addEventListener('keydown', e => {
