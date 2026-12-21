@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deep Cuts</title>
-<meta name="claude:search" content="A two-player music guessing game. Each player enters artists, then takes turns naming songs from 30-second previews that get more obscure each round, with points that shrink the longer you take. A year mode spins to a random year and each player names a song from that year's Billboard Year-End Hot 100. Looks like a record player stage colored by whose turn it is. Similar to a song quiz or name-that-tune game.">
+<meta name="claude:search" content="A two-player music guessing game. Each player enters artists, then takes turns naming songs from 30-second previews that get more obscure each round, with points that shrink the longer you take. A year mode spins a random year for every song and the player names a song from that year's Billboard Year-End Hot 100. Looks like a record player stage colored by whose turn it is. Similar to a song quiz or name-that-tune game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -184,7 +184,7 @@ body[data-net=online] .lo,body[data-net=local] .oo{display:none!important}
 </style>
 </head>
 <body>
-<header><h1>Deep Cuts</h1><span class="sub">1v1 song guessing</span><span class="sp"></span><button class="ghost hidden" id="quit" type="button">End game</button></header>
+<header><h1>Deep Cuts</h1><span class="sub">1v1 song guessing</span><span class="sp"></span><a href="games.html" style="font-size:14px;color:var(--mute);text-decoration:none">All games</a><button class="ghost hidden" id="quit" type="button">End game</button></header>
 
 <section id="setup">
   <div class="hero"><div class="wrap">
@@ -197,7 +197,7 @@ body[data-net=online] .lo,body[data-net=local] .oo{display:none!important}
   <div class="wrap">
     <div class="modes" role="group" aria-label="Game mode">
       <button type="button" data-gm="artist"><b>Artist mode</b><span>Each player picks artists, songs get more obscure each round</span></button>
-      <button type="button" data-gm="year"><b>Year mode</b><span>Spin a year, then each name a Billboard hit from it</span></button>
+      <button type="button" data-gm="year"><b>Year mode</b><span>Spin a year for every song, then name the Billboard hit</span></button>
     </div>
     <div class="online" id="online">
       <div><span class="lbl">Play</span><div class="seg" data-k="net"><button type="button" data-v="local">Same screen</button><button type="button" data-v="online">Online race</button></div></div>
@@ -205,7 +205,7 @@ body[data-net=online] .lo,body[data-net=local] .oo{display:none!important}
     </div>
     <div class="players" id="players"></div>
     <div class="settings" id="settings">
-      <div class="ym"><span class="lbl">Rounds</span><div class="step"><button type="button" class="ghost" data-k="rounds" data-d="-1" aria-label="Fewer rounds">−</button><output id="o-rounds"></output><button type="button" class="ghost" data-k="rounds" data-d="1" aria-label="More rounds">+</button></div><p class="note" style="margin:0">One year per round, one song each</p></div>
+      <div class="ym"><span class="lbl">Rounds</span><div class="step"><button type="button" class="ghost" data-k="rounds" data-d="-1" aria-label="Fewer rounds">−</button><output id="o-rounds"></output><button type="button" class="ghost" data-k="rounds" data-d="1" aria-label="More rounds">+</button></div><p class="note" style="margin:0">Each round, you each spin your own year</p></div>
       <div class="ym"><span class="lbl" id="yrLbl">Years: <b id="o-years"></b></span><div class="yr"><div class="track"><i id="yrFill"></i></div><input type="range" id="y0" aria-label="Earliest year"><input type="range" id="y1" aria-label="Latest year"></div><p class="note" id="yrNote" style="margin:0"></p></div>
       <div class="am"><span class="lbl">Artists per player</span><div class="step"><button type="button" class="ghost" data-k="artists" data-d="-1" aria-label="Fewer artists">−</button><output id="o-artists"></output><button type="button" class="ghost" data-k="artists" data-d="1" aria-label="More artists">+</button></div></div>
       <div class="am"><span class="lbl">Songs per artist</span><div class="step"><button type="button" class="ghost" data-k="songs" data-d="-1" aria-label="Fewer songs">−</button><output id="o-songs"></output><button type="button" class="ghost" data-k="songs" data-d="1" aria-label="More songs">+</button></div></div>
@@ -277,7 +277,7 @@ const YDIFF = [
   {lo:41, hi:100, note:'Only positions 41 to 100, the forgotten hits', tag:'Year-end #41–100'}];
 const NOW = new Date(), YMIN = 1959, YMAX = NOW.getMonth() >= 11 ? NOW.getFullYear() : NOW.getFullYear() - 1;
 const HERO = {artist:['Pick your artists. Prove you know the deep cuts.', "Each round digs deeper into every artist's catalogue, from the biggest hit to the most obscure track. The clip starts the moment your turn does and cuts out before anyone sings. Answer fast: points drain while it plays."],
-  year:['Spin a year. Name the hit.', "Each round spins to a random year, then you each get a different song from that year's Billboard Year-End Hot 100. The clip cuts out before anyone sings. Answer fast: points drain while it plays."]};
+  year:['Spin a year. Name the hit.', "Every song gets its own spin: a random year, then one song from that year's Billboard Year-End Hot 100. The clip cuts out before anyone sings. Answer fast: points drain while it plays."]};
 const SAMPLE = [['Radiohead','Taylor Swift','Daft Punk','Kendrick Lamar','Fleetwood Mac','Arctic Monkeys','Beyoncé','The Beatles','Tame Impala','Frank Ocean'],
                 ['Coldplay','Drake','Queen','Billie Eilish','Red Hot Chili Peppers','Michael Jackson','Gorillaz','Adele','Nirvana','The Weeknd']];
 
@@ -506,10 +506,26 @@ function fetchT(url, ms = 8000) {
   return fetch(url, {signal:c.signal}).finally(() => clearTimeout(t));
 }
 const lrcCache = new Map();
+/* the lyrics service allows only a few requests at once: two at a time, and wait and retry when it says "too many" */
+let lrcBusy = 0;
+const lrcWait = [];
+async function lrcGet(url) {
+  if (lrcBusy >= 2) await new Promise(r => lrcWait.push(r));
+  lrcBusy++;
+  try {
+    for (let k = 0; k < 5; k++) {
+      const r = await fetchT(url).catch(() => null);
+      if (r && r.status !== 429) return r.ok ? r : null;
+      await sleep(800 * (k + 1));
+    }
+    return null;
+  } finally { lrcBusy--; const n = lrcWait.shift(); if (n) n(); }
+}
 function lyricsFor(artist, title, dur) {
   const k = artist + '|' + title + '|' + dur;
   if (!lrcCache.has(k)) lrcCache.set(k, (async () => {
-    const r = await fetchT('https://lrclib.net/api/search?' + new URLSearchParams({artist_name:artist, track_name:title}));
+    const r = await lrcGet('https://lrclib.net/api/search?' + new URLSearchParams({artist_name:artist, track_name:title}));
+    if (!r) { lrcCache.delete(k); return null; }   // service busy: don't remember this as "no lyrics"
     const c = (await r.json()).filter(x => (x.syncedLyrics || x.instrumental) && isMatch(x.trackName, title));
     if (dur) c.sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
     const x = c[0];
@@ -733,12 +749,14 @@ function sourceFor(T, noFull) {
     const clip = G.cfg.clip, guard = S.guard === '1', full = !noFull && G.cfg.full, pool = G.pools[T.owner][T.a];
     let best = null;
     const cands = candidates(T), playable = async i => !G.cfg.year || !!(await resolveBB(pool[i]));
+    /* songs that were tried and rejected don't need to stay in memory */
+    const drop = keep => { for (const i of cands) if (i !== keep && pool[i].preview && pool[i].preview !== pool[keep].preview) bufCache.delete(pool[i].preview); };
     for (const i of cands) {
       if (G.used.get(T.akey).has(i) && i !== T.pi) continue;
       if (!(await playable(i))) continue;
       const s = await trySong(pool[i].artist || T.artist, pool[i], clip, guard, full).catch(() => null);
       if (!s) continue;
-      if (s.ok) { claim(T, i); return s; }
+      if (s.ok) { claim(T, i); drop(i); return s; }
       if (!best || s.len > best.len) best = {...s, i};
     }
     for (const i of best ? [] : cands) {
@@ -750,7 +768,7 @@ function sourceFor(T, noFull) {
       break;
     }
     if (!best) throw new Error('no playable song');
-    claim(T, best.i);
+    claim(T, best.i); drop(best.i);
     return {...best, len:Math.max(1.5, best.len), guard:best.len < clip ? 'short' : best.guard};
   })());
   srcCache.get(key).catch(() => srcCache.delete(key));
@@ -821,7 +839,7 @@ function renderSetup() {
     ${Array.from({length:S.artists}, (_, i) => { const a = S.lists[p][i] || {}; return `<div class="arow am"><span class="n">${i + 1}</span>
       <input type="text" data-p="${p}" data-i="${i}" value="${esc(a.q || '')}" placeholder="Artist" aria-label="Player ${p + 1} artist ${i + 1}" autocomplete="off" ${ro(p)}>
       <span class="chip ${a.id ? 'ok' : a.q ? 'no' : ''}" id="c${p}-${i}">${chip(a)}</span></div>`; }).join('')}
-    <p class="note ym" style="margin:0">${net ? 'Races to name every song.' : 'Gets a different song from every year that comes up.'}</p>
+    <p class="note ym" style="margin:0">${net ? 'Races to name every song.' : 'Spins a new year for every song.'}</p>
   </div>`).join('');
   const el = keep && $('#players ' + keep.sel);
   if (el && !el.disabled) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.c, keep.c); } catch {} }
@@ -868,7 +886,7 @@ function paintYears() {
   $('#y0').style.zIndex = S.y0 >= YMAX - 2 ? 3 : 1;
   const span = S.y1 - S.y0 + 1;
   $('#o-years').textContent = span === 1 ? S.y0 : `${S.y0} – ${S.y1}`;
-  $('#yrNote').textContent = `${span} year${span > 1 ? 's' : ''} to spin from` + (span < S.rounds ? ', so some years will come up more than once' : '') + '.';
+  $('#yrNote').textContent = `${span} year${span > 1 ? 's' : ''} to spin from` + (span < S.rounds * 2 ? ', so some years will come up more than once' : '') + '.';
 }
 $('#y0').addEventListener('input', e => { S.y0 = Math.min(+e.target.value, S.y1); paintYears(); save(); });
 $('#y1').addEventListener('input', e => { S.y1 = Math.max(+e.target.value, S.y0); paintYears(); save(); });
@@ -909,16 +927,16 @@ $('#start').addEventListener('click', async () => {
   G = {lists, pools:null, race};
   await buildGame();
 });
-/* year mode: pick the years now (the spin reveals them), fetch their charts, deal each player a song per year */
+/* year mode: pick the years now (the spins reveal them), fetch their charts, one song per year spin */
 async function buildYearGame() {
-  const R = S.rounds, span = [];
+  const R = S.rounds, NT = R * 2, span = [];
   for (let y = S.y0; y <= S.y1; y++) span.push(y);
   const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
   let bag = [];
   const draw = () => { if (!bag.length) bag = shuffle(span); return bag.pop(); };
   const years = [], pools = new Map(), bad = new Set();
   $('#progBar').style.width = '0%';
-  while (years.length < R) {
+  while (years.length < NT) {
     if (bad.size >= span.length) throw new Error('Could not load any Billboard charts for those years. Check your connection and try again.');
     let y = draw();
     if (bad.has(y)) continue;
@@ -928,25 +946,48 @@ async function buildYearGame() {
       catch { bad.add(y); continue; }
     }
     years.push(y);
-    $('#progBar').style.width = (years.length / R * 100) + '%';
+    $('#progBar').style.width = (years.length / NT * 100) + '%';
   }
   G.years = years; G.spun = new Set(); G.lists = null;
   G.pools = [[], []]; G.used = new Map();
   for (const y of pools.keys()) G.used.set('bb' + y, new Set());
   G.turns = [];
-  years.forEach((y, r) => {
-    for (const p of r % 2 ? [1, 0] : [0, 1]) {
-      const pool = pools.get(y), akey = 'bb' + y;
+  for (let r = 0; r < R; r++) {
+    for (const [k, p] of (r % 2 ? [1, 0] : [0, 1]).entries()) {
+      const y = years[r * 2 + k], pool = pools.get(y), akey = 'bb' + y;
       G.pools[p][r] = pool;
       const pi = pickYear(pool, +S.diff, G.used.get(akey), akey);
       G.turns.push({key:G.turns.length + ':' + Math.random(), akey, p, owner:p, a:r, t:r, pi, year:y, artist:'', track:pool[pi], pts:null});
     }
-  });
+  }
   G.idx = 0; G.score = [0, 0]; G.over = false;
   G.cfg = {year:true, diff:+S.diff, time:+S.time, clip:Math.min(+S.clip, +S.time), mode:S.mode, bonus:S.bonus === '1', full:S.audio === 'full' && SERVED, n:R, y0:S.y0, y1:S.y1};
-  $('#progTxt').textContent = 'Warming up the turntable…';
-  await sourceFor(G.turns[0]).catch(() => {});
+  await preloadAll();
   startPlay();
+}
+/* load every song of the game up front, a few at a time, so turns start without waiting.
+   Turns that share an artist or a year load one after another, so no song gets picked twice. */
+async function preloadAll() {
+  const g = G, list = G.turns, chains = new Map();
+  let next = 0, done = 0;
+  const step = () => { $('#progBar').style.width = (done / list.length * 100) + '%'; $('#progTxt').textContent = `Loading the songs… ${done} of ${list.length}`; };
+  step();
+  const worker = async () => {
+    while (next < list.length && G === g) {
+      const T = list[next++];
+      const job = (chains.get(T.akey) || Promise.resolve()).then(() => G === g ? sourceFor(T) : null).catch(() => {});
+      chains.set(T.akey, job);
+      await job;
+      done++; if (G === g) step();
+    }
+  };
+  await Promise.all(Array.from({length:4}, worker));
+  /* in a race, the other browser fetches the same clips now too */
+  if (G === g && g.race) {
+    const urls = [];
+    for (const T of list) { const s = await sourceFor(T).catch(() => null); if (s && s.kind === 'pv' && T.track.preview) urls.push(T.track.preview); }
+    send({type:'preload', urls});
+  }
 }
 function startPlay() {
   relayLoading(false);
@@ -989,9 +1030,7 @@ async function buildGame() {
       G.turns.push({key:G.turns.length + ':' + Math.random(), akey:akey(owner, a), p, owner, a, t, pi, artist:lists[owner][a].name, track:G.pools[owner][a][pi], pts:null});
     }
     G.idx = 0; G.score = [0, 0]; G.over = false; G.cfg = {diff:+S.diff, time:+S.time, clip:Math.min(+S.clip, +S.time), mode:S.mode, bonus:S.bonus === '1', full:S.audio === 'full' && SERVED, n};
-    step('Warming up the turntable…');
-    await sourceFor(G.turns[0]).catch(() => {});
-    done = total; step('');
+    await preloadAll();
     startPlay();
   } catch (e) {
     fail(e);
@@ -1003,7 +1042,7 @@ function setAct(p) { document.documentElement.style.setProperty('--act', COLORS[
 function renderScore() {
   const T = G.turns[G.idx], n = G.cfg.n;
   $('#score').innerHTML = [0, 1].map(p => `<div class="sc ${p ? 'r' : ''} ${T && T.p === p ? 'on' : ''}" style="--c:${COLORS[p]}"><span class="pts">${G.score[p]}</span><span class="nm">${esc(S.names[p])}</span></div>`)
-    .join(`<div class="mid"><b>Turn ${Math.min(G.idx + 1, G.turns.length)} of ${G.turns.length}</b>${!T ? '' : G.cfg.year ? `Round ${T.t + 1} of ${n} · ${G.spun.has(T.t) ? T.year : 'year ?'}` : `Round ${T.t + 1} of ${n} · ${tierName(T.t, n)}`}</div>`);
+    .join(`<div class="mid"><b>Turn ${Math.min(G.idx + 1, G.turns.length)} of ${G.turns.length}</b>${!T ? '' : G.cfg.year ? `Round ${T.t + 1} of ${n} · ${G.spun.has(T.key) ? T.year : 'year ?'}` : `Round ${T.t + 1} of ${n} · ${tierName(T.t, n)}`}</div>`);
   renderLog();
 }
 function renderLog() {
@@ -1018,7 +1057,7 @@ function renderLog() {
     return h;
   };
   $('#log').innerHTML = `<div class="players" style="margin:0">${[0, 1].map(p => `<div class="pcol" style="--c:${COLORS[p]}"><h3 style="font-size:18px;margin-bottom:12px">${esc(S.names[p])}'s board</h3>
-    <div class="hdrs" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${Array.from({length:n}, (_, t) => `<span>${G.cfg.year ? (G.spun.has(t) ? G.years[t] : '?') : 'Round ' + (t + 1)}</span>`).join('')}</div>
+    <div class="hdrs" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${Array.from({length:n}, (_, t) => { const Y = G.cfg.year && G.turns.find(x => x.p === p && x.t === t); return `<span>${G.cfg.year ? (Y && G.spun.has(Y.key) ? Y.year : '?') : 'Round ' + (t + 1)}</span>`; }).join('')}</div>
     <div class="grid" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cells(p)}</div>
     <p class="lg">${G.cfg.year ? `Years ${G.cfg.y0}–${G.cfg.y1} · ${YDIFF[G.cfg.diff - 1].tag}` : `Rows: ${G.lists[S.own === '1' ? p : 1 - p].map(a => esc(a.name)).join(' · ')}`}</p></div>`).join('')}</div>`;
 }
@@ -1044,7 +1083,7 @@ async function turnIntro() {
   })().finally(() => { settled = true; });
   ready.catch(() => {});
   const nx = G.turns[G.idx + 1];
-  if (G.cfg.year && !G.spun.has(T.t)) { await spinYear(T); if (!live()) return; }
+  if (G.cfg.year && !G.spun.has(T.key)) { await spinYear(T); if (!live()) return; }
   for (let c = 3; c > 0; c--) {
     $('#panel').innerHTML = `${head}<p class="count" aria-live="polite">${c}</p>`;
     await new Promise(r => countdown = setTimeout(r, 1000));
@@ -1064,7 +1103,7 @@ async function turnIntro() {
 }
 /* the year reel: a column of random years that decelerates onto this round's year */
 async function spinYear(T) {
-  await spinReel(G.years[T.t], G.cfg.y0, G.cfg.y1, `Round ${T.t + 1} of ${G.cfg.n}`, `It's ${G.years[T.t]}. You each get a different song from the ${G.years[T.t]} Billboard Year-End Hot 100.`, () => { G.spun.add(T.t); renderScore(); });
+  await spinReel(T.year, G.cfg.y0, G.cfg.y1, `${S.names[T.p]} · round ${T.t + 1} of ${G.cfg.n}`, `It's ${T.year}. One song from the ${T.year} Billboard Year-End Hot 100.`, () => { G.spun.add(T.key); renderScore(); });
 }
 async function spinReel(y, lo, hi, who, res, landed) {
   const list = [];
@@ -1445,8 +1484,8 @@ async function hostTurn() {
   const T = G.turns[G.idx];
   if (!T) return hostEnd();
   const rc = RC = {i:G.idx, T, ready:new Set(), bad:false, outs:new Set(), hits:[], done:false, next:new Set()};
-  const spin = G.cfg.year && !G.spun.has(T.t) ? {year:T.year, lo:G.cfg.y0, hi:G.cfg.y1} : null;
-  if (spin) G.spun.add(T.t);
+  const spin = G.cfg.year && !G.spun.has(T.key) ? {year:T.year, lo:G.cfg.y0, hi:G.cfg.y1} : null;
+  if (spin) G.spun.add(T.key);
   all({type:'prep', i:G.idx, n:G.turns.length, head:headFor(T), p:T.p, spin});
   const s = await sourceFor(T).catch(() => null);
   if (RC !== rc) return;
@@ -1543,6 +1582,9 @@ function clientMsg(m) {
       C = {n:m.n, names:m.names, lim:m.lim, mode:m.mode, score:[0, 0], res:[], i:-1, tok:{}};
       if (NET.role === 'guest') S.names = [...m.names];
       show('game'); return;
+    case 'preload':
+      if (NET.role === 'guest' && Array.isArray(m.urls)) (async () => { for (const u of m.urls.slice(0, 80)) if (typeof u === 'string' && /^https:\/\//.test(u)) await decode(u).catch(() => {}); })();
+      return;
     case 'prep': return C && racePrep(m);
     case 'turn': return C && raceLoad(m);
     case 'go': return C && C.turn && m.i === C.i && raceGo(m);
@@ -1571,7 +1613,7 @@ async function racePrep(m) {
   setAct(m.p); renderRace();
   $('#vinyl').className = 'vinyl'; $('#vinyl').innerHTML = vinyl();
   if (m.spin) {
-    C.spinning = spinReel(m.spin.year, m.spin.lo, m.spin.hi, m.head.who, `It's ${m.spin.year}. You both race on two songs from the ${m.spin.year} Billboard Year-End Hot 100.`, () => { if (C.tok === tok) { C.head = m.head; renderRace(); } });
+    C.spinning = spinReel(m.spin.year, m.spin.lo, m.spin.hi, m.head.who, `It's ${m.spin.year}. You both race on one song from the ${m.spin.year} Billboard Year-End Hot 100.`, () => { if (C.tok === tok) { C.head = m.head; renderRace(); } });
   } else {
     C.spinning = null;
     $('#panel').innerHTML = `${headHtml(m.head)}<p class="verdict" style="margin-top:20px">Cueing the song…</p>`;
